@@ -4,15 +4,17 @@ import { T } from './i18n.js';
 import * as store from './store.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const MIN_CODE = 6;
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
 const HIDDEN_LOCK_MS = 60 * 1000; // ou après 1 min dans une autre appli
 const GREY = '#8A90A6';
 const COLORS = ['#3F5BD8', '#C4502A', '#1F7F73', '#7B45C9', '#A15C00', '#B83280', '#2B6E9B', '#5B6B2E'];
-// Rôles dans le système : toujours en anglais (termes de la communauté), en français comme en anglais.
-const ROLES = ['Host', 'Co-host', 'Protector', 'Caretaker', 'Little', 'Middle', 'Teen', 'Gatekeeper', 'Trauma holder', 'Memory holder', 'Mediator', 'Manager', 'Introject', 'Fictive', 'Factive', 'Fragment', 'Non-human', 'Other', 'Not sure yet'];
+// Type d'alter (ce qu'il est) et rôle dans le système (ce qu'il fait) : deux listes séparées.
+// On enregistre un identifiant ; le nom s'affiche en français ou en anglais selon l'interface (voir i18n.js).
+const TYPE_IDS = ['little', 'teen', 'ageslider', 'nonhuman', 'introject'];
+const ROLE_IDS = ['protector', 'traumaHolder', 'gatekeeper', 'healer', 'persecutor', 'caretaker', 'host', 'social', 'ish', 'sexual'];
 const THEMES = [
   { id: 'indigo', sw: ['#1F2A6B', '#2D3A8C', '#F1F2F7'], meta: '#1F2A6B' },
   { id: 'cloud', sw: ['#F0EEE9', '#3D5A50', '#2B2A28'], meta: '#F0EEE9' },
@@ -178,8 +180,14 @@ function ageText(a) {
   const v = String(a.age || '').trim();
   return /^\d{1,3}$/.test(v) ? t('ageFmt', { n: v }) : v;
 }
+function typeName(x) {
+  return TYPE_IDS.includes(x) ? t('types')[x] : x || '';
+}
+function roleName(r) {
+  return ROLE_IDS.includes(r) ? t('roles')[r] : r || '';
+}
 function roleAge(a) {
-  return [a.role || '', ageText(a)].filter(Boolean).join(' · ');
+  return [typeName(a.type), roleName(a.role), ageText(a)].filter(Boolean).join(' · ');
 }
 function subOf(a) {
   return [roleAge(a), a.lang.toUpperCase(), a.simple ? t('simpleBadge') : ''].filter(Boolean).join(' · ');
@@ -189,19 +197,51 @@ function isMine(ids) {
   const list = ids || [];
   return list.length ? list.some((id) => ui.front.includes(id)) : !ui.front.length;
 }
-// Ancien champ libre « Rôle ou âge » → rôle de la liste (en anglais) + âge séparé.
-const ROLE_ALIASES = { host: 'Host', hote: 'Host', 'co-host': 'Co-host', cohost: 'Co-host', 'co-hote': 'Co-host', cohote: 'Co-host', protector: 'Protector', protecteur: 'Protector', protectrice: 'Protector', caretaker: 'Caretaker', soignant: 'Caretaker', soignante: 'Caretaker', little: 'Little', petit: 'Little', petite: 'Little', enfant: 'Little', middle: 'Middle', teen: 'Teen', ado: 'Teen', adolescent: 'Teen', adolescente: 'Teen', gatekeeper: 'Gatekeeper', gardien: 'Gatekeeper', gardienne: 'Gatekeeper', 'trauma holder': 'Trauma holder', 'memory holder': 'Memory holder', mediator: 'Mediator', mediateur: 'Mediator', mediatrice: 'Mediator', manager: 'Manager', gestionnaire: 'Manager', introject: 'Introject', fictive: 'Fictive', fictif: 'Fictive', factive: 'Factive', factif: 'Factive', fragment: 'Fragment', 'non-human': 'Non-human', 'non humain': 'Non-human', 'non-humain': 'Non-human' };
+// Anciennes valeurs (versions 1.0 et 1.1, en texte) → identifiant de type ou de rôle.
+const norm = (v) => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+let ALIASES = null;
+function aliasMap() {
+  if (ALIASES) return ALIASES;
+  ALIASES = {};
+  const add = (kind, id, words) => words.forEach((w) => { ALIASES[norm(w)] = [kind, id]; });
+  ROLE_IDS.forEach((id) => add('role', id, [id, T.fr.roles[id], T.en.roles[id]]));
+  TYPE_IDS.forEach((id) => add('type', id, [id, T.fr.types[id], T.en.types[id]]));
+  add('role', 'host', ['hote', 'host']);
+  add('role', 'protector', ['protecteur', 'protectrice']);
+  add('role', 'persecutor', ['persecuteur', 'persecutrice']);
+  add('role', 'gatekeeper', ['gardienne']);
+  add('role', 'healer', ['soignante']);
+  add('role', 'caretaker', ['caretaker', 'caregiver']);
+  add('role', 'traumaHolder', ['porteur de trauma', 'porteuse de trauma']);
+  add('role', 'social', ['social', 'sociale', 'alter social', 'alter sociale']);
+  add('role', 'sexual', ['alter sexuel', 'alter sexuelle', 'sex alter']);
+  add('type', 'little', ['petit', 'petite', 'enfant']);
+  add('type', 'teen', ['ado', 'adolescent', 'adolescente']);
+  add('type', 'nonhuman', ['non humain', 'non-humain', 'non humaine', 'non-humaine', 'non human', 'nonhuman']);
+  add('type', 'ageslider', ['age slider', 'age-slider']);
+  return ALIASES;
+}
 function migrateRole(a) {
   if (a.age === undefined) {
+    // version 1.0 : un seul champ libre « Rôle ou âge »
     a.age = '';
-    const raw = String(a.role || '').trim();
-    const m = raw.match(/^(\d{1,3})\s*(ans?|y\.?\s?o\.?|years?(\s+old)?|yrs?)?$/i);
+    const m = String(a.role || '').trim().match(/^(\d{1,3})\s*(ans?|y\.?\s?o\.?|years?(\s+old)?|yrs?)?$/i);
     if (m) {
       a.age = m[1];
       a.role = '';
+    }
+  }
+  a.type = String(a.type || '').slice(0, 40);
+  const raw = String(a.role || '').trim();
+  if (raw && !ROLE_IDS.includes(raw)) {
+    const hit = aliasMap()[norm(raw)];
+    if (hit && hit[0] === 'role') {
+      a.role = hit[1];
+    } else if (hit && hit[0] === 'type') {
+      if (!a.type) a.type = hit[1];
+      a.role = '';
     } else {
-      const k = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      a.role = ROLE_ALIASES[k] || raw; // un terme inconnu est gardé tel quel
+      a.role = raw; // terme inconnu : gardé tel quel, jamais effacé
     }
   }
   a.role = String(a.role || '').slice(0, 40);
@@ -418,8 +458,6 @@ function renderSetup() {
 function alterFields(full) {
   const f = ui.form;
   const d = ui.drafts;
-  const role = d.fRole || '';
-  const roleOpts = (role && !ROLES.includes(role) ? [role] : []).concat(ROLES);
   const look = { name: d.fName || '?', color: f.color, symbol: f.symbol, photo: f.photo };
   return `<label class="field"><span>${esc(t('name'))}</span><input type="text" maxlength="40" autocomplete="off" data-draft="fName" value="${esc(d.fName || '')}"></label>
     ${full ? `<div class="field"><span>${esc(t('avatarLabel'))}</span>
@@ -427,15 +465,22 @@ function alterFields(full) {
       <div class="symbols" role="group" aria-label="${esc(t('avSymbol'))}"><button class="symbtn" style="--c:${safeColor(f.color)}" data-act="formSymbol" data-s="" aria-label="${esc(t('avInitial'))}" aria-pressed="${!f.symbol && !f.photo}">${esc(initial({ name: d.fName || '?' }))}</button>${Object.keys(SYM).map((s, i) => `<button class="symbtn" style="--c:${safeColor(f.color)}" data-act="formSymbol" data-s="${s}" aria-label="${esc(t('avSymbol'))} ${i + 1}" aria-pressed="${!f.photo && f.symbol === s}">${symIcon(s, 22)}</button>`).join('')}</div>
       <span class="muted small normal">${esc(t('avPhotoSub'))}</span></div>
     <div class="row gap top">
-      <label class="field grow"><span>${esc(t('roleLabel'))}</span><select data-draft="fRole"><option value="">${esc(t('roleNone'))}</option>${roleOpts.map((r) => `<option value="${esc(r)}" ${r === role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label class="field grow"><span>${esc(t('typeLabel'))}</span>${listSelect('fType', TYPE_IDS, t('types'), d.fType || '')}</label>
       <label class="field agef"><span>${esc(t('age'))}</span><input type="text" inputmode="numeric" maxlength="12" autocomplete="off" data-draft="fAge" value="${esc(d.fAge || '')}"></label>
-    </div>` : ''}
+    </div>
+    <label class="field"><span>${esc(t('roleLabel'))}</span>${listSelect('fRole', ROLE_IDS, t('roles'), d.fRole || '')}</label>` : ''}
     <div class="field"><span>${esc(t('color'))}</span><div class="swatches">${COLORS.map((c, i) => `<button class="swatch" style="--c:${c}" data-act="formColor" data-c="${c}" aria-label="${esc(t('color'))} ${i + 1}" aria-pressed="${f.color === c}"></button>`).join('')}</div></div>
     <div class="field"><span>${esc(t('language'))}</span><div class="chips"><button class="chip" data-act="formLang" data-l="fr" aria-pressed="${f.lang === 'fr'}">Français</button><button class="chip" data-act="formLang" data-l="en" aria-pressed="${f.lang === 'en'}">English</button></div></div>
     <label class="check"><input type="checkbox" data-form="simple" ${f.simple ? 'checked' : ''}><span>${esc(t('simpleMode'))}</span></label>
     ${full ? `<label class="field"><span>${esc(t('helps'))}</span><textarea rows="2" maxlength="300" data-draft="fHelps" placeholder="${esc(t('helpsPh'))}">${esc(d.fHelps || '')}</textarea></label>
     <label class="field"><span>${esc(t('bothers'))}</span><textarea rows="2" maxlength="300" data-draft="fBothers" placeholder="${esc(t('bothersPh'))}">${esc(d.fBothers || '')}</textarea></label>
     <label class="field"><span>${esc(t('welcome'))}</span><textarea rows="2" maxlength="300" data-draft="fWelcome" placeholder="${esc(t('welcomePh'))}">${esc(d.fWelcome || '')}</textarea></label>` : ''}`;
+}
+
+// Menu déroulant (type ou rôle). Une ancienne valeur hors liste reste affichée telle quelle.
+function listSelect(key, ids, labels, value) {
+  const legacy = value && !ids.includes(value) ? `<option value="${esc(value)}" selected>${esc(value)}</option>` : '';
+  return `<select data-draft="${key}"><option value="">${esc(t('roleNone'))}</option>${legacy}${ids.map((id) => `<option value="${id}" ${id === value ? 'selected' : ''}>${esc(labels[id])}</option>`).join('')}</select>`;
 }
 
 function renderFriend() {
@@ -901,7 +946,7 @@ async function finishSetup(useDemo) {
     if (!name) return;
     // L'écran verrouillé parlera la langue choisie pour ce premier espace.
     ui.baseLang = ui.form.lang === 'en' ? 'en' : 'fr';
-    data = { v: 1, settings: {}, feed: [], messages: [], alters: [{ id: uid(), name: name.slice(0, 40), color: safeColor(ui.form.color), lang: ui.baseLang, simple: !!ui.form.simple, role: '', age: '', symbol: '', photo: '', helps: '', bothers: '', welcome: '', created: Date.now() }] };
+    data = { v: 1, settings: {}, feed: [], messages: [], alters: [{ id: uid(), name: name.slice(0, 40), color: safeColor(ui.form.color), lang: ui.baseLang, simple: !!ui.form.simple, type: '', role: '', age: '', symbol: '', photo: '', helps: '', bothers: '', welcome: '', created: Date.now() }] };
   }
   ui.setupStep = 'creating';
   render();
@@ -1129,7 +1174,7 @@ function openAlterForm(id) {
   const a = id ? alter(id) : null;
   ui.editId = a ? a.id : null;
   ui.form = { color: a ? a.color : nextColor(), lang: a ? a.lang : lang(), simple: a ? !!a.simple : false, symbol: a ? a.symbol || '' : '', photo: a ? a.photo || '' : '' };
-  Object.assign(ui.drafts, { fName: a ? a.name : '', fRole: a ? a.role || '' : '', fAge: a ? a.age || '' : '', fHelps: a ? a.helps || '' : '', fBothers: a ? a.bothers || '' : '', fWelcome: a ? a.welcome || '' : '' });
+  Object.assign(ui.drafts, { fName: a ? a.name : '', fType: a ? a.type || '' : '', fRole: a ? a.role || '' : '', fAge: a ? a.age || '' : '', fHelps: a ? a.helps || '' : '', fBothers: a ? a.bothers || '' : '', fWelcome: a ? a.welcome || '' : '' });
   ui.sheet = 'alterForm';
   render();
 }
@@ -1139,10 +1184,12 @@ function saveAlter() {
   if (!name) return;
   const editing = ui.editId ? alter(ui.editId) : null;
   const role = d('fRole');
+  const type = d('fType');
   const fields = {
     name: name.slice(0, 40),
-    // un rôle de la liste, ou l'ancien terme déjà enregistré (jamais effacé sans le vouloir)
-    role: ROLES.includes(role) || (editing && role === editing.role) ? role.slice(0, 40) : '',
+    // un choix de la liste, ou l'ancien terme déjà enregistré (jamais effacé sans le vouloir)
+    type: TYPE_IDS.includes(type) || (editing && type === editing.type) ? type.slice(0, 40) : '',
+    role: ROLE_IDS.includes(role) || (editing && role === editing.role) ? role.slice(0, 40) : '',
     age: d('fAge').slice(0, 12),
     symbol: SYM[ui.form.symbol] ? ui.form.symbol : '',
     photo: safePhoto(ui.form.photo),

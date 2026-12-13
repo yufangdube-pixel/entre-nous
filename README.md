@@ -8,20 +8,25 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 
 ## Ce que fait l'appli
 
-- **Qui est là ?** À l'ouverture, on touche son nom, ou plusieurs noms en cas de blend, ou « je ne sais pas ». Chaque passage est noté dans le fil.
-- **Fil des passages :** traces écrites, humeur, dessin au doigt, mention « pas sûr que ça vient de moi », et bouton « C'était moi » pour démêler plus tard.
+- **Ton :** l'appli accompagne la personne au front, sans juger. Accueil doux en haut du fil, rien d'obligatoire, pas de « mauvaise réponse ».
+- **Qui est là ?** À l'ouverture, on touche son nom, ou plusieurs noms en cas de blend, ou « je ne sais pas ». Chaque passage est noté dans le fil. Un crayon sur chaque alter permet de corriger son inscription.
+- **Fil des passages :** traces écrites, humeur, dessin au doigt en couleurs, mention « pas sûr que ça vient de moi », et bouton « C'était moi » pour démêler plus tard.
+- **Valider et modifier :** un bouton « Valider » reste visible en haut de chaque formulaire, même quand le clavier cache le bas. L'alter qui a écrit une trace ou un message peut le modifier ensuite (« modifié » s'affiche).
 - **Messages** à tout le monde ou à un alter précis, avec « vu par ».
-- **Espaces :** chaque alter crée le sien sans permission (nom, couleur, langue, rôle, ce qui l'aide, ce qui le dérange, mot de bienvenue).
-- **Langue par alter :** l'interface passe au français ou à l'anglais selon qui est au front.
-- **Mode simple** (gros boutons, dessin) pour les alters enfants.
-- **Mot d'un proche :** depuis l'écran verrouillé, un proche peut écrire ce qu'il a remarqué, sans pouvoir lire le carnet.
-- **Contenu difficile** caché jusqu'à ce qu'on choisisse de le lire.
+- **Espaces :** chaque alter crée le sien sans permission : nom, avatar (initiale, symbole ou photo), rôle dans le système (menu en anglais : Host, Protector, Little…), âge, couleur, langue, ce qui l'aide, ce qui est difficile, mot de bienvenue.
+- **Langue par alter :** l'interface passe au français ou à l'anglais selon qui est au front, et change tout de suite quand on choisit la langue dans l'inscription. On peut aussi forcer une langue dans les Réglages.
+- **Mode simple** pour les alters enfants : gros boutons, humeur, et une page juste pour dessiner (grande zone, crayons de couleur, « Annuler le trait », sans champ texte).
+- **Mot d'un proche :** depuis l'écran verrouillé, un proche écrit ce qu'il veut dire à la personne, sans pouvoir lire le carnet. Son prénom est obligatoire, pour que le système sache qui a écrit.
+- **4 thèmes** (Réglages, icône d'engrenage en haut) : Indigo, Nuage (blanc doux), Verre (transparences) et Sombre. Le mode sombre du téléphone est suivi par défaut.
+- **Contenu sensible** voilé jusqu'à ce qu'on choisisse de le lire.
 - **Aide :** exercice d'ancrage et ligne 9-8-8.
 - **Hors ligne** et installable sur l'écran d'accueil.
 
 ## Confidentialité
 
 - Tout reste **sur le téléphone**. Aucun serveur, aucune requête vers l'extérieur, aucune statistique. La police de caractères est hébergée avec l'appli.
+- Les **photos d'avatar** sont recadrées et réencodées sur le téléphone (la position GPS et les autres métadonnées disparaissent), puis gardées dans le carnet chiffré.
+- Seul le **thème** est gardé en clair : il ne dit rien de personnel.
 - Le carnet est chiffré avec **AES-GCM 256 bits**. La clé vient du code (6 chiffres ou plus) par **PBKDF2-SHA256, 310 000 itérations**. Le code n'est jamais enregistré.
 - Les **mots des proches** sont chiffrés avec la clé publique du carnet (RSA-OAEP 2048 + AES-GCM). Le proche ne peut rien lire. Le mot n'apparaît qu'au déverrouillage.
 - **Verrouillage automatique** après 5 minutes sans activité, ou après 1 minute dans une autre appli. Délai croissant après 5 codes faux.
@@ -44,6 +49,7 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 index.html            page unique
 css/styles.css        styles
 js/app.js             écrans, actions, verrouillage automatique
+js/theme.js           applique le thème avant l'affichage
 js/i18n.js            textes français et anglais
 js/store.js           stockage local chiffré, sauvegarde, mots des proches
 js/crypto.js          chiffrement (Web Crypto)
@@ -59,7 +65,7 @@ Aucune dépendance, aucune étape de compilation : on modifie les fichiers et on
 ## Modifier et publier
 
 1. Modifiez les fichiers.
-2. Dans `sw.js`, changez `entre-nous-v1` en `entre-nous-v2` (puis v3, etc.). Sans ça, les téléphones gardent l'ancienne version en cache.
+2. Dans `sw.js`, augmentez le numéro de `CACHE` (`entre-nous-v2` → `entre-nous-v3`, etc.). Sans ça, les téléphones gardent l'ancienne version en cache.
 3. Poussez sur la branche `main` : GitHub Pages republie le site en une minute ou deux.
 
 Pour tester sur l'ordinateur : `python3 -m http.server 8080` dans le dossier, puis ouvrez http://localhost:8080.
@@ -68,3 +74,4 @@ Pour tester sur l'ordinateur : `python3 -m http.server 8080` dans le dossier, pu
 
 © DIYu. Tous droits réservés.
 Police Atkinson Hyperlegible © Braille Institute of America, sous licence SIL Open Font License 1.1.
+Icônes inspirées de Feather (licence MIT) et Lucide (licence ISC).

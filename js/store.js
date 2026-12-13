@@ -5,8 +5,10 @@ const K = {
   meta: 'entreNous.meta',     // en clair : clé publique, langue, réglage « mots des proches »
   vault: 'entreNous.vault',   // chiffré : tout le carnet
   outbox: 'entreNous.outbox', // chiffré pour le carnet : mots des proches en attente
-  fails: 'entreNous.fails'    // essais de code ratés (anti-devinette)
+  fails: 'entreNous.fails',   // essais de code ratés (anti-devinette)
+  theme: 'entreNous.theme'    // en clair : thème d'affichage de ce téléphone (aucune donnée personnelle)
 };
+const THEME_IDS = ['indigo', 'cloud', 'glass', 'dark'];
 const ITERATIONS = 310000;
 
 function get(k) {
@@ -32,6 +34,17 @@ export function setMetaField(field, value) {
   if (!m) return;
   m[field] = value;
   set(K.meta, m);
+}
+export function getTheme() {
+  const th = get(K.theme);
+  return THEME_IDS.includes(th) ? th : null;
+}
+export function setTheme(th) {
+  try {
+    if (THEME_IDS.includes(th)) set(K.theme, th);
+  } catch (e) {
+    // stockage plein : le thème ne sera simplement pas retenu
+  }
 }
 
 async function writeVault(pin, data) {

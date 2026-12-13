@@ -1,10 +1,11 @@
 // Entre nous — fonctionnement hors ligne.
 // Change le numéro de CACHE à chaque mise à jour du code pour forcer le rafraîchissement.
-const CACHE = 'entre-nous-v1';
+const CACHE = 'entre-nous-v2';
 const ASSETS = [
   './',
   './index.html',
   './css/styles.css',
+  './js/theme.js',
   './js/app.js',
   './js/i18n.js',
   './js/store.js',

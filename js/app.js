@@ -4,13 +4,26 @@ import { T } from './i18n.js';
 import * as store from './store.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MIN_CODE = 6;
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
 const HIDDEN_LOCK_MS = 60 * 1000; // ou après 1 min dans une autre appli
 const GREY = '#8A90A6';
 const COLORS = ['#3F5BD8', '#C4502A', '#1F7F73', '#7B45C9', '#A15C00', '#B83280', '#2B6E9B', '#5B6B2E'];
+// Rôles dans le système : toujours en anglais (termes de la communauté), en français comme en anglais.
+const ROLES = ['Host', 'Co-host', 'Protector', 'Caretaker', 'Little', 'Middle', 'Teen', 'Gatekeeper', 'Trauma holder', 'Memory holder', 'Mediator', 'Manager', 'Introject', 'Fictive', 'Factive', 'Fragment', 'Non-human', 'Other', 'Not sure yet'];
+const THEMES = [
+  { id: 'indigo', sw: ['#1F2A6B', '#2D3A8C', '#F1F2F7'], meta: '#1F2A6B' },
+  { id: 'cloud', sw: ['#F0EEE9', '#3D5A50', '#2B2A28'], meta: '#F0EEE9' },
+  { id: 'glass', sw: ['#DCE4FF', '#F3E1F3', '#4338CA'], meta: '#2A2F78' },
+  { id: 'dark', sw: ['#0F1220', '#23283D', '#9DB0FF'], meta: '#0B0D18' }
+];
+// Crayons pour dessiner (couleurs franches, faciles à reconnaître pour un enfant)
+const PEN_COLORS = ['#1A1A1A', '#E5484D', '#F76B15', '#FFC53D', '#30A46C', '#0090FF', '#8E4EC6', '#E93D82', '#8D5A3B'];
+const PAD_W = 320;
+const PAD_H_TRACE = 220; // zone de dessin du fil
+const PAD_H_DRAW = 300; // page de dessin du mode simple (plus grande)
 const MOODS = [
   { id: 'calm', color: '#2B7A9B' },
   { id: 'joy', color: '#C08A00' },
@@ -46,12 +59,16 @@ const ui = {
   draftUnsure: false,
   draftDifficult: false,
   draftPaths: [],
+  penColor: null,
+  padH: PAD_H_TRACE,
+  editEntry: null,
+  editMsg: null,
   msgTo: 'all',
   msgDifficult: false,
   claimFor: null,
   profileId: null,
   editId: null,
-  form: { color: COLORS[0], lang: 'fr', simple: false },
+  form: { color: COLORS[0], lang: 'fr', simple: false, symbol: '', photo: '' },
   qIdx: 0,
   thanksTo: null,
   simpleSavedMood: null,
@@ -63,6 +80,36 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2));
 const safeColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : GREY);
 const safePath = (p) => String(p || '').replace(/[^MLZmlz0-9 .\-]/g, '');
+const safePhoto = (p) => (typeof p === 'string' && p.length < 400000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : '');
+function padH(v) {
+  const n = Math.round(Number(v));
+  return n >= 100 && n <= 400 ? n : 140; // 140 : hauteur des dessins de la version 1.0
+}
+// Les photos restent dans le carnet chiffré ; à l'écran, on les affiche par une adresse « blob: » courte.
+const photoURLs = new Map();
+function photoURL(p) {
+  if (!safePhoto(p)) return '';
+  let u = photoURLs.get(p);
+  if (!u) {
+    const comma = p.indexOf(',');
+    const bin = atob(p.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    u = URL.createObjectURL(new Blob([bytes], { type: p.slice(5, p.indexOf(';')) }));
+    photoURLs.set(p, u);
+  }
+  return u;
+}
+function revokePhotos() {
+  photoURLs.forEach((u) => URL.revokeObjectURL(u));
+  photoURLs.clear();
+}
+function mixHex(hex, target, amt) {
+  const a = parseInt(safeColor(hex).slice(1), 16);
+  const b = parseInt(target.slice(1), 16);
+  const m = (s) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * amt);
+  return 'rgb(' + m(16) + ',' + m(8) + ',' + m(0) + ')';
+}
 
 function alters() {
   return ui.data ? ui.data.alters : [];
@@ -92,6 +139,8 @@ function isSimple() {
 }
 
 function lang() {
+  // Pendant l'inscription d'un alter, l'interface suit tout de suite la langue choisie dans le formulaire.
+  if ((ui.sheet === 'alterForm' && ui.key) || (ui.screen === 'setup' && ui.setupStep === 'first')) return ui.form.lang === 'en' ? 'en' : 'fr';
   if (ui.screen === 'who') {
     const a = ui.pickFront.length ? alter(ui.pickFront[0]) : null;
     return a ? a.lang : ui.baseLang;
@@ -125,8 +174,38 @@ function tint(hex, amt) {
   const mix = (c) => Math.round(c + (255 - c) * amt);
   return 'rgb(' + mix((n >> 16) & 255) + ',' + mix((n >> 8) & 255) + ',' + mix(n & 255) + ')';
 }
+function ageText(a) {
+  const v = String(a.age || '').trim();
+  return /^\d{1,3}$/.test(v) ? t('ageFmt', { n: v }) : v;
+}
+function roleAge(a) {
+  return [a.role || '', ageText(a)].filter(Boolean).join(' · ');
+}
 function subOf(a) {
-  return [a.role || '', a.lang.toUpperCase(), a.simple ? t('simpleBadge') : ''].filter(Boolean).join(' · ');
+  return [roleAge(a), a.lang.toUpperCase(), a.simple ? t('simpleBadge') : ''].filter(Boolean).join(' · ');
+}
+// Une trace ou un message peut être modifié par l'alter (ou le blend) qui l'a écrit, s'il est au front.
+function isMine(ids) {
+  const list = ids || [];
+  return list.length ? list.some((id) => ui.front.includes(id)) : !ui.front.length;
+}
+// Ancien champ libre « Rôle ou âge » → rôle de la liste (en anglais) + âge séparé.
+const ROLE_ALIASES = { host: 'Host', hote: 'Host', 'co-host': 'Co-host', cohost: 'Co-host', 'co-hote': 'Co-host', cohote: 'Co-host', protector: 'Protector', protecteur: 'Protector', protectrice: 'Protector', caretaker: 'Caretaker', soignant: 'Caretaker', soignante: 'Caretaker', little: 'Little', petit: 'Little', petite: 'Little', enfant: 'Little', middle: 'Middle', teen: 'Teen', ado: 'Teen', adolescent: 'Teen', adolescente: 'Teen', gatekeeper: 'Gatekeeper', gardien: 'Gatekeeper', gardienne: 'Gatekeeper', 'trauma holder': 'Trauma holder', 'memory holder': 'Memory holder', mediator: 'Mediator', mediateur: 'Mediator', mediatrice: 'Mediator', manager: 'Manager', gestionnaire: 'Manager', introject: 'Introject', fictive: 'Fictive', fictif: 'Fictive', factive: 'Factive', factif: 'Factive', fragment: 'Fragment', 'non-human': 'Non-human', 'non humain': 'Non-human', 'non-humain': 'Non-human' };
+function migrateRole(a) {
+  if (a.age === undefined) {
+    a.age = '';
+    const raw = String(a.role || '').trim();
+    const m = raw.match(/^(\d{1,3})\s*(ans?|y\.?\s?o\.?|years?(\s+old)?|yrs?)?$/i);
+    if (m) {
+      a.age = m[1];
+      a.role = '';
+    } else {
+      const k = raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      a.role = ROLE_ALIASES[k] || raw; // un terme inconnu est gardé tel quel
+    }
+  }
+  a.role = String(a.role || '').slice(0, 40);
+  a.age = String(a.age || '').slice(0, 12);
 }
 function nextColor() {
   const used = alters().map((a) => a.color);
@@ -141,6 +220,12 @@ function migrate(d) {
     a.color = safeColor(a.color);
     a.lang = a.lang === 'en' ? 'en' : 'fr';
     a.name = String(a.name || '?');
+    a.symbol = SYM[a.symbol] ? a.symbol : '';
+    a.photo = safePhoto(a.photo);
+    migrateRole(a);
+  });
+  d.feed.forEach((e) => {
+    delete e.like; // ancien champ « Ça ressemblait à qui ? » : retiré
   });
   d.messages.forEach((m) => {
     m.seenBy = Array.isArray(m.seenBy) ? m.seenBy : [];
@@ -168,23 +253,59 @@ const I = {
   phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
-  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'
+  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  undo: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'
+};
+// Symboles d'avatar (icônes Feather, MIT, et Lucide, ISC)
+const SYM = {
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  heart: I.heart,
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  sun: '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
+  cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+  leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+  flower: '<circle cx="12" cy="7" r="3"/><circle cx="16.8" cy="10.5" r="3"/><circle cx="15" cy="16" r="3"/><circle cx="9" cy="16" r="3"/><circle cx="7.2" cy="10.5" r="3"/><circle cx="12" cy="12" r="1.5"/>',
+  paw: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
+  cat: '<path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  book: I.book,
+  feather: '<path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'
 };
 function icon(name, size = 20, sw = 2) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[name]}</svg>`;
 }
+function symIcon(name, size) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SYM[name]}</svg>`;
+}
 const LOGO = '<svg class="logo" width="76" height="48" viewBox="0 0 76 48" aria-hidden="true"><circle cx="27" cy="24" r="21" fill="#7D93FF" fill-opacity="0.9"/><circle cx="49" cy="24" r="21" fill="#FF8A65" fill-opacity="0.85"/></svg>';
 
-function avatar(a, size = 36) {
-  return `<span class="av" style="--c:${a ? safeColor(a.color) : GREY};--s:${size}px">${esc(initial(a))}</span>`;
+// Avatar : photo, symbole ou initiale (dans cet ordre). « look » permet un aperçu avant d'enregistrer.
+function avatar(a, size = 36, look) {
+  const v = look || a || {};
+  const style = `--c:${a || look ? safeColor(v.color) : GREY};--s:${size}px`;
+  const ph = photoURL(v.photo);
+  if (ph) return `<span class="av ph" style="${style}"><img src="${esc(ph)}" alt="" draggable="false"></span>`;
+  if (SYM[v.symbol]) return `<span class="av" style="${style}">${symIcon(v.symbol, Math.max(12, Math.round(size * 0.54)))}</span>`;
+  return `<span class="av" style="${style}">${esc(initial(look ? { name: v.name || '?' } : a))}</span>`;
 }
 function avatars(ids, size = 36) {
   if (!ids || !ids.length) return `<span class="avs">${avatar(null, size)}</span>`;
   return `<span class="avs">${ids.map((id) => avatar(alter(id), size)).join('')}</span>`;
 }
-function drawing(paths, authorId) {
-  const a = alter(authorId);
-  return `<svg class="drawing" viewBox="0 0 320 140" role="img" aria-label="${esc(t('drawAria'))}"><path d="${esc(safePath(paths.join(' ')))}" fill="none" stroke="${a ? a.color : '#1A2150'}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// Un trait = { d, c } (tracé + couleur). Les dessins de la version 1.0 sont de simples tracés.
+function strokes(paths, fallbackColor) {
+  return (paths || []).map((p) => (typeof p === 'string' ? { d: p, c: fallbackColor, w: 4 } : { d: p && p.d, c: p && p.c }));
+}
+function strokesSVG(list) {
+  return list.map((p) => `<path d="${esc(safePath(p.d))}" stroke="${safeColor(p.c)}"${p.w ? ` stroke-width="${p.w}"` : ''}/>`).join('');
+}
+function drawing(e) {
+  const a = alter((e.authors || [])[0]);
+  return `<svg class="drawing" viewBox="0 0 ${PAD_W} ${padH(e.ph)}" role="img" aria-label="${esc(t('drawAria'))}"><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${strokesSVG(strokes(e.paths, a ? a.color : '#1A2150'))}</g></svg>`;
 }
 
 // ---------- rendu ----------
@@ -297,8 +418,18 @@ function renderSetup() {
 function alterFields(full) {
   const f = ui.form;
   const d = ui.drafts;
+  const role = d.fRole || '';
+  const roleOpts = (role && !ROLES.includes(role) ? [role] : []).concat(ROLES);
+  const look = { name: d.fName || '?', color: f.color, symbol: f.symbol, photo: f.photo };
   return `<label class="field"><span>${esc(t('name'))}</span><input type="text" maxlength="40" autocomplete="off" data-draft="fName" value="${esc(d.fName || '')}"></label>
-    ${full ? `<label class="field"><span>${esc(t('role'))}</span><input type="text" maxlength="40" autocomplete="off" data-draft="fRole" value="${esc(d.fRole || '')}"></label>` : ''}
+    ${full ? `<div class="field"><span>${esc(t('avatarLabel'))}</span>
+      <div class="avrow">${avatar(null, 64, look)}<label class="btn secondary filebtn grow">${icon('camera', 18)}<span>${esc(t('avPhoto'))}</span><input type="file" accept="image/*" data-file="avatar" class="sr"></label></div>
+      <div class="symbols" role="group" aria-label="${esc(t('avSymbol'))}"><button class="symbtn" style="--c:${safeColor(f.color)}" data-act="formSymbol" data-s="" aria-label="${esc(t('avInitial'))}" aria-pressed="${!f.symbol && !f.photo}">${esc(initial({ name: d.fName || '?' }))}</button>${Object.keys(SYM).map((s, i) => `<button class="symbtn" style="--c:${safeColor(f.color)}" data-act="formSymbol" data-s="${s}" aria-label="${esc(t('avSymbol'))} ${i + 1}" aria-pressed="${!f.photo && f.symbol === s}">${symIcon(s, 22)}</button>`).join('')}</div>
+      <span class="muted small normal">${esc(t('avPhotoSub'))}</span></div>
+    <div class="row gap top">
+      <label class="field grow"><span>${esc(t('roleLabel'))}</span><select data-draft="fRole"><option value="">${esc(t('roleNone'))}</option>${roleOpts.map((r) => `<option value="${esc(r)}" ${r === role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label class="field agef"><span>${esc(t('age'))}</span><input type="text" inputmode="numeric" maxlength="12" autocomplete="off" data-draft="fAge" value="${esc(d.fAge || '')}"></label>
+    </div>` : ''}
     <div class="field"><span>${esc(t('color'))}</span><div class="swatches">${COLORS.map((c, i) => `<button class="swatch" style="--c:${c}" data-act="formColor" data-c="${c}" aria-label="${esc(t('color'))} ${i + 1}" aria-pressed="${f.color === c}"></button>`).join('')}</div></div>
     <div class="field"><span>${esc(t('language'))}</span><div class="chips"><button class="chip" data-act="formLang" data-l="fr" aria-pressed="${f.lang === 'fr'}">Français</button><button class="chip" data-act="formLang" data-l="en" aria-pressed="${f.lang === 'en'}">English</button></div></div>
     <label class="check"><input type="checkbox" data-form="simple" ${f.simple ? 'checked' : ''}><span>${esc(t('simpleMode'))}</span></label>
@@ -314,9 +445,8 @@ function renderFriend() {
     <span class="friendicon big">${icon('user', 28)}</span>
     <h1 class="h1">${esc(t('friendTitle'))}</h1>
     <p class="muted">${esc(t('friendIntro'))}</p>
-    <label class="field"><span>${esc(t('friendNoticed'))}</span><textarea rows="5" maxlength="2000" data-draft="friendText" placeholder="${esc(t('friendNoticedPh'))}">${esc(d.friendText || '')}</textarea></label>
-    <label class="field"><span>${esc(t('friendLike'))}</span><input type="text" maxlength="60" autocomplete="off" data-draft="friendWho" value="${esc(d.friendWho || '')}"></label>
-    <label class="field"><span>${esc(t('friendName'))}</span><input type="text" maxlength="40" autocomplete="off" data-draft="friendName" value="${esc(d.friendName || '')}"></label>
+    <label class="field"><span>${esc(t('friendName'))}</span><input type="text" maxlength="40" autocomplete="given-name" required aria-required="true" data-draft="friendName" value="${esc(d.friendName || '')}"><span class="muted small normal">${esc(t('friendNameSub'))}</span></label>
+    <label class="field"><span>${esc(t('friendMsg'))}</span><textarea rows="6" maxlength="2000" required aria-required="true" data-draft="friendText" placeholder="${esc(t('friendMsgPh'))}">${esc(d.friendText || '')}</textarea></label>
     <button class="btn primary big" data-act="sendFriend" data-enable="friendText">${esc(t('friendSend'))}</button>
   </section>`;
 }
@@ -336,7 +466,7 @@ function renderWho() {
     <div class="grid2 scroll grow" data-keep="who">
       ${alters().map((a) => {
         const on = ui.pickFront.includes(a.id);
-        return `<button class="tile ${on ? 'on' : ''}" data-act="pick" data-id="${esc(a.id)}" aria-pressed="${on}">${avatar(a, 56)}<span class="tname">${esc(a.name)}</span><span class="tsub">${esc(subOf(a))}</span>${on ? `<span class="tick">${icon('check', 16, 3)}</span>` : ''}</button>`;
+        return `<div class="tilewrap"><button class="tile ${on ? 'on' : ''}" data-act="pick" data-id="${esc(a.id)}" aria-pressed="${on}">${avatar(a, 56)}<span class="tname">${esc(a.name)}</span><span class="tsub">${esc(subOf(a))}</span>${on ? `<span class="tick">${icon('check', 16, 3)}</span>` : ''}</button>${editPencil(a)}</div>`;
       }).join('')}
       <button class="tile add" data-act="newAlter">${icon('plus', 26)}<span>${esc(t('createSpace'))}</span></button>
     </div>
@@ -344,6 +474,10 @@ function renderWho() {
     <button class="btn primary big" data-act="confirmWho" ${!ui.pickUnknown && !ui.pickFront.length ? 'disabled' : ''}>${esc(t('continue'))}</button>
     <button class="linkbtn small center" data-act="lockNow">${icon('lock', 16)}<span>${esc(t('lock'))}</span></button>
   </section>`;
+}
+
+function editPencil(a) {
+  return `<button class="tile-edit" data-act="editAlter" data-id="${esc(a.id)}" aria-label="${esc(t('editNamed', { name: a.name }))}">${icon('pen', 18)}</button>`;
 }
 
 function tabBtn(id, ic, label) {
@@ -361,7 +495,7 @@ function renderApp() {
     <header class="topbar">
       <button class="frontchip" data-act="goWho" aria-label="${esc(t('atFront') + ' : ' + frontLabel() + '. ' + t('change'))}">${avatars(ui.front, 34)}<span class="fc-text"><span class="fc-label">${esc(t('atFront'))}</span><span class="fc-name">${esc(frontLabel())}</span></span></button>
       <span class="grow"></span>
-      <button class="iconbtn" data-act="toggleLang" aria-label="${esc(t('langAria'))}">${lang() === 'fr' ? 'EN' : 'FR'}</button>
+      <button class="iconbtn" data-act="openSettings" aria-label="${esc(t('settings'))}">${icon('gear', 21)}</button>
       <button class="iconbtn" data-act="lockNow" aria-label="${esc(t('lock'))}">${icon('lock', 20)}</button>
       <button class="helpbtn" data-act="openHelp">${icon('buoy', 18)}<span>${esc(t('help'))}</span></button>
     </header>
@@ -371,9 +505,16 @@ function renderApp() {
   </section>`;
 }
 
+// Accueil doux pour la personne au front : pas de question, pas d'obligation.
+function greetHTML() {
+  const notes = ui.front.map(alter).filter((a) => a && a.welcome);
+  return `<section class="box blue greet"><p class="gtitle">${esc(ui.front.length ? t('helloName', { name: namesOf(ui.front) }) : t('hello'))}</p><p class="small">${esc(t('takeTime'))}</p>
+    ${notes.map((a) => `<p class="small"><b>${esc(t('welcomeForYou'))}${notes.length > 1 ? ' (' + esc(a.name) + ')' : ''}${esc(t('sep'))}</b>${esc(a.welcome)}</p>`).join('')}</section>`;
+}
+
 function feedHTML() {
   const items = ui.data.feed;
-  return `<h2 class="h2">${esc(t('feedTitle'))}</h2><p class="muted small">${esc(t('feedSub'))}</p>
+  return `${greetHTML()}<h2 class="h2 mt">${esc(t('feedTitle'))}</h2><p class="muted small">${esc(t('feedSub'))}</p>
     ${items.length ? `<div class="list">${items.map(feedItem).join('')}</div>` : `<p class="empty">${esc(t('feedEmpty'))}</p>`}`;
 }
 
@@ -389,15 +530,16 @@ function feedItem(e) {
   let cls = 'card';
   let head = avatars(authors, 36);
   let title = (authors.length ? namesOf(authors) : t('someone')) + (authors.length > 1 ? ' (' + t('blend') + ')' : '');
-  let sub = time;
+  let sub = time + (e.edited ? ' · ' + t('editedLabel') : '');
   let extra = '';
   let unsure = '';
   if (e.type === 'friend') {
     cls += ' friend';
     head = `<span class="friendicon">${icon('user', 18)}</span>`;
     title = t('friendNote') + (e.friendName ? ' · ' + e.friendName : '');
-    if (e.like) extra = `<p class="like"><b>${esc(t('lookedLike'))}</b> ${esc(e.like)}</p>`;
-    if (!claimer) unsure = t('whose');
+  }
+  if (e.type === 'trace' && !hidden && isMine(authors)) {
+    extra = `<div class="row end"><button class="linkbtn small" data-act="editEntry" data-id="${esc(e.id)}">${icon('pen', 16)}<span>${esc(t('edit'))}</span></button></div>`;
   }
   if (e.type === 'thanks') {
     cls += ' thanks';
@@ -408,7 +550,7 @@ function feedItem(e) {
   if (e.type === 'trace' && e.unsure && !claimer) unsure = t('unsureBadge');
   const body = hidden
     ? `<button class="hidden-box" data-act="reveal" data-id="${esc(e.id)}">${icon('eye', 20)}<span><b>${esc(t('difficult'))}</b> · ${esc(t('tapToRead'))}</span></button>`
-    : `${e.text ? `<p class="text">${esc(e.text)}</p>` : ''}${e.paths && e.paths.length ? drawing(e.paths, authors[0]) : ''}`;
+    : `${e.text ? `<p class="text">${esc(e.text)}</p>` : ''}${e.paths && e.paths.length ? drawing(e) : ''}`;
   return `<article class="${cls}">
     <div class="cardhead">${head}<div class="grow minw"><div class="ctitle">${esc(title)}</div><div class="csub">${esc(sub)}</div></div>${md ? `<span class="mood" style="--c:${md.color}">${esc(t('moods')[md.id])}</span>` : ''}</div>
     ${body}${extra}
@@ -427,16 +569,16 @@ function messagesHTML() {
       const hidden = !!m.difficult && !ui.revealed[m.id];
       const forMe = m.to !== 'all' && ui.front.includes(m.to);
       return `<article class="card">
-        <div class="cardhead">${avatar(fa, 36)}<div class="grow minw"><div class="ctitle">${esc(from.length ? namesOf(from) : t('someone'))} <span class="muted normal">→ ${esc(m.to === 'all' ? t('everyone') : to ? to.name : '?')}</span></div><div class="csub">${esc(fmt(m.ts))}</div></div>${forMe ? `<span class="badge blue">${esc(t('forYou'))}</span>` : ''}</div>
+        <div class="cardhead">${avatar(fa, 36)}<div class="grow minw"><div class="ctitle">${esc(from.length ? namesOf(from) : t('someone'))} <span class="muted normal">→ ${esc(m.to === 'all' ? t('everyone') : to ? to.name : '?')}</span></div><div class="csub">${esc(fmt(m.ts) + (m.edited ? ' · ' + t('editedLabel') : ''))}</div></div>${forMe ? `<span class="badge blue">${esc(t('forYou'))}</span>` : ''}</div>
         ${hidden ? `<button class="hidden-box" data-act="reveal" data-id="${esc(m.id)}">${icon('eye', 20)}<span><b>${esc(t('difficult'))}</b> · ${esc(t('tapToRead'))}</span></button>` : `<p class="text">${esc(m.text)}</p>`}
-        <div class="seen"><span>${esc(m.seenBy.length ? t('seenBy') : t('notSeen'))}</span>${m.seenBy.map((id) => avatar(alter(id), 22)).join('')}</div>
+        <div class="row between gap"><div class="seen"><span>${esc(m.seenBy.length ? t('seenBy') : t('notSeen'))}</span>${m.seenBy.map((id) => avatar(alter(id), 22)).join('')}</div>${!hidden && isMine(from) ? `<button class="linkbtn small" data-act="editMsg" data-id="${esc(m.id)}">${icon('pen', 16)}<span>${esc(t('edit'))}</span></button>` : ''}</div>
       </article>`;
     }).join('')}</div>` : `<p class="empty">${esc(t('msgEmpty'))}</p>`}`;
 }
 
 function spacesHTML() {
   return `<h2 class="h2">${esc(t('spacesTitle'))}</h2><p class="muted small">${esc(t('spacesSub'))}</p>
-    <div class="grid2">${alters().map((a) => `<button class="tile" data-act="openProfile" data-id="${esc(a.id)}">${avatar(a, 56)}<span class="tname">${esc(a.name)}</span><span class="tsub">${esc(a.role || '')}</span><span class="tags"><span class="tag">${a.lang.toUpperCase()}</span>${a.simple ? `<span class="tag green">${esc(t('simpleBadge'))}</span>` : ''}</span></button>`).join('')}
+    <div class="grid2">${alters().map((a) => `<div class="tilewrap"><button class="tile" data-act="openProfile" data-id="${esc(a.id)}">${avatar(a, 56)}<span class="tname">${esc(a.name)}</span><span class="tsub">${esc(roleAge(a))}</span><span class="tags"><span class="tag">${a.lang.toUpperCase()}</span>${a.simple ? `<span class="tag green">${esc(t('simpleBadge'))}</span>` : ''}</span></button>${editPencil(a)}</div>`).join('')}
       <button class="tile add" data-act="newAlter">${icon('plus', 26)}<span>${esc(t('createSpace'))}</span></button></div>
     <button class="btn secondary wide" data-act="openSettings">${icon('sliders', 18)}<span>${esc(t('settings'))}</span></button>`;
 }
@@ -465,7 +607,8 @@ function knowHTML() {
 function renderSimple() {
   const a = firstFront();
   const mine = ui.data.messages.filter((m) => m.to === a.id).slice(0, 3);
-  return `<section class="screen simple safe scroll" style="--bg:${tint(a.color, 0.88)};--c:${a.color}" data-keep="simple">
+  const bg = currentTheme() === 'dark' ? mixHex(a.color, '#0F1220', 0.8) : tint(a.color, 0.88);
+  return `<section class="screen simple safe scroll" style="--simple-bg:${bg};--c:${safeColor(a.color)}" data-keep="simple">
     <div class="row gap">${avatar(a, 64)}<h1 class="h1 big">${esc(t('simpleHello'))} ${esc(a.name)}${esc(t('bang'))}</h1></div>
     <p class="bigq">${esc(t('simpleFeelQ'))}</p>
     <div class="grid2 tight">${MOODS.map((m) => { const l = t('moods')[m.id]; return `<button class="moodbig" data-act="simpleMood" data-m="${m.id}" aria-pressed="${ui.simpleSavedMood === m.id}"><span class="dotc big" style="--c:${m.color}"></span>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</button>`; }).join('')}</div>
@@ -479,25 +622,43 @@ function renderSimple() {
 
 // ---------- feuilles (panneaux du bas) ----------
 function renderSheet() {
-  const titles = { trace: t('traceTitle'), message: t('write'), help: t('helpTitle'), claim: t('claimTitle'), profile: t('profileTitle'), alterForm: ui.editId ? t('editSpace') : t('createSpace'), settings: t('settingsTitle') };
-  const bodies = { trace: sheetTrace, message: sheetMessage, help: sheetHelp, claim: sheetClaim, profile: sheetProfile, alterForm: sheetAlterForm, settings: sheetSettings };
+  const titles = { trace: ui.editEntry ? t('editTrace') : t('traceTitle'), draw: t('simpleDraw'), message: ui.editMsg ? t('editMsg') : t('write'), help: t('helpTitle'), claim: t('claimTitle'), profile: t('profileTitle'), alterForm: ui.editId ? t('editSpace') : t('createSpace'), settings: t('settingsTitle') };
+  const bodies = { trace: sheetTrace, draw: sheetDraw, message: sheetMessage, help: sheetHelp, claim: sheetClaim, profile: sheetProfile, alterForm: sheetAlterForm, settings: sheetSettings };
+  // Bouton « Valider » toujours visible en haut, même quand le clavier cache le bas de l'écran.
+  const valid = { trace: ['saveTrace', 'trace'], draw: ['saveTrace', 'trace'], message: ['sendMsg', 'msg'], alterForm: ['saveAlter', 'fName'] }[ui.sheet];
   const body = bodies[ui.sheet] ? bodies[ui.sheet]() : '';
   return `<div class="overlay" data-act="closeSheet"></div>
     <div class="sheet scroll" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" data-keep="sheet-${ui.sheet}">
-      <div class="sheethead"><h2 id="sheetTitle">${esc(titles[ui.sheet] || '')}</h2><button class="iconbtn round" data-act="closeSheet" aria-label="${esc(t('close'))}">${icon('x', 20)}</button></div>
+      <div class="sheethead"><h2 id="sheetTitle" class="grow minw">${esc(titles[ui.sheet] || '')}</h2>${valid ? `<button class="btn primary sm" data-act="${valid[0]}" data-enable="${valid[1]}">${icon('check', 18, 2.5)}<span>${esc(t('validate'))}</span></button>` : ''}<button class="iconbtn round" data-act="closeSheet" aria-label="${esc(t('close'))}">${icon('x', 20)}</button></div>
       ${body}
     </div>`;
 }
 
+// Crayons de couleur + zone de dessin (h = hauteur de la zone)
+function padHTML(h, big) {
+  const a = firstFront();
+  const own = a ? safeColor(a.color) : null;
+  const pens = (own && !PEN_COLORS.includes(own) ? [own] : []).concat(PEN_COLORS);
+  const pen = ui.penColor || pens[0];
+  return `<div class="pens ${big ? 'big' : ''}" role="group" aria-label="${esc(t('penColor'))}">${pens.map((c, i) => `<button class="swatch" style="--c:${c}" data-act="penColor" data-c="${c}" aria-label="${esc(t('penColor'))} ${i + 1}" aria-pressed="${pen === c}"></button>`).join('')}</div>
+    <svg id="pad" class="pad" viewBox="0 0 ${PAD_W} ${h}" data-h="${h}" role="img" aria-label="${esc(t('drawLabel'))}"><g id="padPaths" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${strokesSVG(ui.draftPaths)}</g><path id="padCur" d="" fill="none" stroke="${pen}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="row end gap"><button class="linkbtn small" data-act="undoStroke">${icon('undo', 16)}<span>${esc(t('undo'))}</span></button><button class="linkbtn small" data-act="clearDrawing">${esc(t('clear'))}</button></div>`;
+}
+
 function sheetTrace() {
-  return `<p class="muted small">${esc(t('signedBy'))} <b class="ink">${esc(frontLabel())}</b></p>
+  return `<p class="muted small">${esc(t('signedBy'))} <b class="ink">${esc(ui.editEntry ? namesOf((ui.data.feed.find((x) => x.id === ui.editEntry) || {}).authors) || t('someone') : frontLabel())}</b></p>
     <textarea rows="4" maxlength="4000" data-draft="trace" aria-label="${esc(t('traceTitle'))}" placeholder="${esc(t('tracePh'))}">${esc(ui.drafts.trace || '')}</textarea>
     <div class="field"><span>${esc(t('moodLabel'))}</span><div class="chips">${MOODS.map((m) => `<button class="chip" data-act="mood" data-m="${m.id}" aria-pressed="${ui.draftMood === m.id}"><span class="dotc" style="--c:${m.color}"></span>${esc(t('moods')[m.id])}</button>`).join('')}</div></div>
-    <div class="field"><div class="row between"><span>${esc(t('drawLabel'))}</span><button class="linkbtn small" data-act="clearDrawing">${esc(t('clear'))}</button></div>
-      <svg id="pad" class="pad" viewBox="0 0 320 140" role="img" aria-label="${esc(t('drawLabel'))}"><path id="padPath" d="${esc(safePath(ui.draftPaths.join(' ')))}" fill="none" stroke="${inkColor()}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="field"><span>${esc(t('drawLabel'))}</span>${padHTML(ui.padH, false)}</div>
     <label class="check"><input type="checkbox" data-toggle="draftUnsure" ${ui.draftUnsure ? 'checked' : ''}><span>${esc(t('unsureToggle'))}</span></label>
     <label class="check"><input type="checkbox" data-toggle="draftDifficult" ${ui.draftDifficult ? 'checked' : ''}><span>${esc(t('difficultToggle'))}</span></label>
-    <div class="row gap"><button class="btn secondary grow" data-act="closeSheet">${esc(t('cancel'))}</button><button class="btn primary grow" data-act="saveTrace" data-enable="trace">${esc(t('saveTrace'))}</button></div>`;
+    <div class="row gap"><button class="btn secondary grow" data-act="closeSheet">${esc(t('cancel'))}</button><button class="btn primary grow" data-act="saveTrace" data-enable="trace">${esc(t('validate'))}</button></div>`;
+}
+
+// Page de dessin du mode simple (souvent pour un little) : pas de texte, des couleurs, une grande zone.
+function sheetDraw() {
+  return `${padHTML(ui.padH, true)}
+    <button class="btn huge colored" style="--c:${safeColor(inkColor())}" data-act="saveTrace" data-enable="trace">${icon('check', 26, 2.5)}<span>${esc(t('keepDrawing'))}</span></button>`;
 }
 
 function sheetMessage() {
@@ -506,7 +667,7 @@ function sheetMessage() {
     <div class="field"><span>${esc(t('to'))}</span><div class="chips">${opts.map((o) => `<button class="chip" data-act="msgTo" data-to="${esc(o.id)}" aria-pressed="${ui.msgTo === o.id}">${esc(o.label)}</button>`).join('')}</div></div>
     <textarea rows="4" maxlength="4000" data-draft="msg" aria-label="${esc(t('write'))}" placeholder="${esc(t('msgPh'))}">${esc(ui.drafts.msg || '')}</textarea>
     <label class="check"><input type="checkbox" data-toggle="msgDifficult" ${ui.msgDifficult ? 'checked' : ''}><span>${esc(t('difficultToggle'))}</span></label>
-    <div class="row gap"><button class="btn secondary grow" data-act="closeSheet">${esc(t('cancel'))}</button><button class="btn primary grow" data-act="sendMsg" data-enable="msg">${esc(t('send'))}</button></div>`;
+    <div class="row gap"><button class="btn secondary grow" data-act="closeSheet">${esc(t('cancel'))}</button><button class="btn primary grow" data-act="sendMsg" data-enable="msg">${esc(ui.editMsg ? t('validate') : t('send'))}</button></div>`;
 }
 
 function sheetHelp() {
@@ -539,14 +700,23 @@ function sheetProfile() {
 function sheetAlterForm() {
   return `${alterFields(true)}
     <p class="muted small">${esc(t('noApproval'))}</p>
-    <button class="btn primary big" data-act="saveAlter" data-enable="fName">${esc(t('save'))}</button>
+    <button class="btn primary big" data-act="saveAlter" data-enable="fName">${icon('check', 20, 2.5)}<span>${esc(t('validate'))}</span></button>
     ${ui.editId ? `<button class="btn danger-outline" data-act="deleteAlter" data-id="${esc(ui.editId)}">${esc(t('deleteSpace'))}</button>` : ''}`;
 }
 
 function sheetSettings() {
   const meta = store.getMeta() || {};
   const d = ui.drafts;
-  return `<label class="check big"><input type="checkbox" data-meta="allowFriend" ${meta.allowFriend !== false ? 'checked' : ''}><span><b>${esc(t('allowFriend'))}</b><br><span class="muted small">${esc(t('allowFriendSub'))}</span></span></label>
+  const th = currentTheme();
+  const lo = ui.langOverride;
+  return `<section class="box"><h3>${esc(t('theme'))}</h3>
+      <div class="themes">${THEMES.map((x) => { const n = x.id.charAt(0).toUpperCase() + x.id.slice(1); return `<button class="theme-opt" data-act="setTheme" data-th="${x.id}" aria-pressed="${th === x.id}"><span class="theme-sw">${x.sw.map((c) => `<span style="background:${c}"></span>`).join('')}</span><span class="theme-name">${esc(t('theme' + n))}</span><span class="theme-sub">${esc(t('theme' + n + 'Sub'))}</span></button>`; }).join('')}</div>
+    </section>
+    <section class="box"><h3>${esc(t('uiLanguage'))}</h3>
+      <div class="seg wide" role="group" aria-label="${esc(t('uiLanguage'))}"><button data-act="setUiLang" data-l="auto" aria-pressed="${!lo}">${esc(t('langAuto'))}</button><button data-act="setUiLang" data-l="fr" aria-pressed="${lo === 'fr'}">Français</button><button data-act="setUiLang" data-l="en" aria-pressed="${lo === 'en'}">English</button></div>
+      <p class="muted small">${esc(t('langAutoSub'))}</p>
+    </section>
+    <label class="check big"><input type="checkbox" data-meta="allowFriend" ${meta.allowFriend !== false ? 'checked' : ''}><span><b>${esc(t('allowFriend'))}</b><br><span class="muted small">${esc(t('allowFriendSub'))}</span></span></label>
     <section class="box"><h3>${esc(t('changeCode'))}</h3>
       <label class="field"><span>${esc(t('currentCode'))}</span><input type="password" inputmode="numeric" autocomplete="off" maxlength="${MAX_CODE}" data-draft="cOld" value="${esc(d.cOld || '')}"></label>
       <label class="field"><span>${esc(t('newCode'))}</span><input type="password" inputmode="numeric" autocomplete="new-password" maxlength="${MAX_CODE}" data-draft="cNew" value="${esc(d.cNew || '')}"></label>
@@ -554,7 +724,7 @@ function sheetSettings() {
       <button class="btn primary" data-act="changeCode" data-enable="code">${esc(t('changeCode'))}</button>
     </section>
     <section class="box"><h3>${esc(t('exportBackup'))}</h3><p class="muted small">${esc(t('exportSub'))}</p>
-      <button class="btn secondary" data-act="exportBackup">${icon('download', 18)}<span>${esc(t('exportBackup'))}</span></button>
+      <button class="btn secondary" data-act="exportBackup" data-enable="idle">${icon('download', 18)}<span>${esc(t('exportBackup'))}</span></button>
       <label class="btn secondary filebtn">${icon('upload', 18)}<span>${esc(t('importBackup'))}</span><input type="file" accept=".json,application/json" data-file="import" class="sr"></label>
     </section>
     <button class="btn danger" data-act="wipe">${esc(t('wipe'))}</button>
@@ -575,8 +745,9 @@ function canDo(rule) {
   switch (rule) {
     case 'pinok':
       return ui.pin.length >= MIN_CODE && !ui.busy && !(ui.screen === 'lock' && store.lockoutRemaining() > 0);
+    case 'idle': return !ui.busy; // pas de sauvegarde pendant un changement de code
     case 'fName': return !!d('fName');
-    case 'friendText': return !!d('friendText') && !ui.busy;
+    case 'friendText': return !!d('friendText') && !!d('friendName') && !ui.busy;
     case 'trace': return !!d('trace') || !!ui.draftMood || ui.draftPaths.length > 0;
     case 'msg': return !!d('msg');
     case 'answer': return !!d('answer');
@@ -697,7 +868,7 @@ async function tryUnlock() {
     const notes = await store.readOutbox(data.priv);
     if (notes.length) {
       notes.forEach((n) => {
-        data.feed.push({ id: uid(), type: 'friend', ts: Number(n.ts) || Date.now(), friendName: String(n.name || '').slice(0, 40), text: String(n.text || '').slice(0, 2000), like: String(n.like || '').slice(0, 60), claimedBy: null });
+        data.feed.push({ id: uid(), type: 'friend', ts: Number(n.ts) || Date.now(), friendName: String(n.name || '').slice(0, 40), text: String(n.text || '').slice(0, 2000), claimedBy: null });
       });
       data.feed.sort((a, b) => b.ts - a.ts);
       await store.saveVault(key, data);
@@ -728,7 +899,9 @@ async function finishSetup(useDemo) {
   } else {
     const name = (ui.drafts.fName || '').trim();
     if (!name) return;
-    data = { v: 1, settings: {}, feed: [], messages: [], alters: [{ id: uid(), name: name.slice(0, 40), color: safeColor(ui.form.color), lang: ui.form.lang, simple: !!ui.form.simple, role: '', helps: '', bothers: '', welcome: '', created: Date.now() }] };
+    // L'écran verrouillé parlera la langue choisie pour ce premier espace.
+    ui.baseLang = ui.form.lang === 'en' ? 'en' : 'fr';
+    data = { v: 1, settings: {}, feed: [], messages: [], alters: [{ id: uid(), name: name.slice(0, 40), color: safeColor(ui.form.color), lang: ui.baseLang, simple: !!ui.form.simple, role: '', age: '', symbol: '', photo: '', helps: '', bothers: '', welcome: '', created: Date.now() }] };
   }
   ui.setupStep = 'creating';
   render();
@@ -742,6 +915,10 @@ async function finishSetup(useDemo) {
     ui.front = [];
     lastActivity = Date.now();
     goWho();
+    if (!useDemo) {
+      ui.pickFront = [data.alters[0].id]; // le premier espace est déjà coché
+      render();
+    }
   } catch (e) {
     ui.setupStep = 'first';
     render();
@@ -807,8 +984,13 @@ async function lockNow() {
   ui.revealed = {};
   ui.drafts = {};
   ui.draftPaths = [];
+  ui.penColor = null;
+  ui.editEntry = null;
+  ui.editMsg = null;
+  ui.form = { color: COLORS[0], lang: ui.baseLang, simple: false, symbol: '', photo: '' };
   ui.langOverride = null;
   ui.screen = 'lock';
+  revokePhotos();
   render();
 }
 
@@ -816,6 +998,8 @@ function closeSheet() {
   cur = null;
   ui.sheet = null;
   ui.editId = null;
+  ui.editEntry = null;
+  ui.editMsg = null;
   ['cOld', 'cNew', 'cNew2'].forEach((k) => { delete ui.drafts[k]; });
   render();
 }
@@ -827,37 +1011,85 @@ function openTrace() {
   ui.draftUnsure = false;
   ui.draftDifficult = false;
   ui.draftPaths = [];
+  ui.penColor = null;
+  ui.editEntry = null;
   cur = null;
+  // En mode simple : une page juste pour dessiner, plus grande, sans champ texte.
+  ui.sheet = isSimple() ? 'draw' : 'trace';
+  ui.padH = ui.sheet === 'draw' ? PAD_H_DRAW : PAD_H_TRACE;
+  render();
+}
+// Modifier sa propre trace (texte, humeur, dessin), puis « Valider ».
+function openEditEntry(id) {
+  const e = ui.data.feed.find((x) => x.id === id);
+  if (!e || e.type !== 'trace' || !isMine(e.authors)) return;
+  const a = alter((e.authors || [])[0]);
+  ui.editEntry = e.id;
+  ui.drafts.trace = e.text || '';
+  ui.draftMood = e.mood || null;
+  ui.draftUnsure = !!e.unsure;
+  ui.draftDifficult = !!e.difficult;
+  ui.draftPaths = strokes(e.paths, a ? a.color : '#1A2150');
+  ui.penColor = null;
+  cur = null;
+  ui.padH = e.paths && e.paths.length ? padH(e.ph) : PAD_H_TRACE;
   ui.sheet = 'trace';
   render();
 }
 function saveTrace() {
   if (!canDo('trace')) return;
-  ui.data.feed.unshift({ id: uid(), type: 'trace', ts: Date.now(), authors: ui.front.slice(), mood: ui.draftMood, text: (ui.drafts.trace || '').trim(), unsure: ui.draftUnsure, difficult: ui.draftDifficult, paths: ui.draftPaths.slice(), claimedBy: null });
-  if (isSimple()) ui.simpleSavedMood = ui.simpleSavedMood || 'drawing';
+  const fields = { mood: ui.draftMood, text: (ui.drafts.trace || '').trim(), unsure: ui.draftUnsure, difficult: ui.draftDifficult, paths: ui.draftPaths.map((p) => (p.w ? { d: p.d, c: p.c, w: p.w } : { d: p.d, c: p.c })), ph: ui.padH || PAD_H_TRACE };
+  const old = ui.editEntry ? ui.data.feed.find((x) => x.id === ui.editEntry) : null;
+  if (old) {
+    Object.assign(old, fields, { edited: Date.now() });
+  } else {
+    ui.data.feed.unshift(Object.assign({ id: uid(), type: 'trace', ts: Date.now(), authors: ui.front.slice(), claimedBy: null }, fields));
+    if (isSimple()) ui.simpleSavedMood = ui.simpleSavedMood || 'drawing';
+  }
   ui.drafts.trace = '';
   ui.draftPaths = [];
+  ui.editEntry = null;
   ui.sheet = null;
   ui.tab = 'feed';
   persist();
   render();
+  showToast(t('saved'));
 }
 function openMessage() {
   ui.msgTo = 'all';
   ui.msgDifficult = false;
   ui.drafts.msg = '';
+  ui.editMsg = null;
+  ui.sheet = 'message';
+  render();
+}
+function openEditMsg(id) {
+  const m = ui.data.messages.find((x) => x.id === id);
+  if (!m || !isMine(m.from)) return;
+  ui.editMsg = m.id;
+  ui.msgTo = m.to === 'all' || alter(m.to) ? m.to : 'all';
+  ui.msgDifficult = !!m.difficult;
+  ui.drafts.msg = m.text || '';
   ui.sheet = 'message';
   render();
 }
 function sendMsg() {
   const text = (ui.drafts.msg || '').trim();
   if (!text) return;
-  ui.data.messages.unshift({ id: uid(), ts: Date.now(), from: ui.front.slice(), to: ui.msgTo, text, seenBy: ui.front.slice(), difficult: ui.msgDifficult });
+  const old = ui.editMsg ? ui.data.messages.find((x) => x.id === ui.editMsg) : null;
+  if (old) {
+    // Le texte a changé : les autres ne l'ont pas encore vu.
+    Object.assign(old, { to: ui.msgTo, text, difficult: ui.msgDifficult, edited: Date.now(), seenBy: ui.front.slice() });
+  } else {
+    ui.data.messages.unshift({ id: uid(), ts: Date.now(), from: ui.front.slice(), to: ui.msgTo, text, seenBy: ui.front.slice(), difficult: ui.msgDifficult });
+  }
   ui.drafts.msg = '';
+  ui.editMsg = null;
   ui.sheet = null;
   ui.tab = 'messages';
   persist();
   render();
+  if (old) showToast(t('saved'));
 }
 function claim(alterId) {
   const e = ui.data.feed.find((x) => x.id === ui.claimFor);
@@ -896,8 +1128,8 @@ function simpleMood(id) {
 function openAlterForm(id) {
   const a = id ? alter(id) : null;
   ui.editId = a ? a.id : null;
-  ui.form = { color: a ? a.color : nextColor(), lang: a ? a.lang : lang(), simple: a ? !!a.simple : false };
-  Object.assign(ui.drafts, { fName: a ? a.name : '', fRole: a ? a.role || '' : '', fHelps: a ? a.helps || '' : '', fBothers: a ? a.bothers || '' : '', fWelcome: a ? a.welcome || '' : '' });
+  ui.form = { color: a ? a.color : nextColor(), lang: a ? a.lang : lang(), simple: a ? !!a.simple : false, symbol: a ? a.symbol || '' : '', photo: a ? a.photo || '' : '' };
+  Object.assign(ui.drafts, { fName: a ? a.name : '', fRole: a ? a.role || '' : '', fAge: a ? a.age || '' : '', fHelps: a ? a.helps || '' : '', fBothers: a ? a.bothers || '' : '', fWelcome: a ? a.welcome || '' : '' });
   ui.sheet = 'alterForm';
   render();
 }
@@ -905,17 +1137,43 @@ function saveAlter() {
   const d = (k) => (ui.drafts[k] || '').trim();
   const name = d('fName');
   if (!name) return;
-  const fields = { name: name.slice(0, 40), role: d('fRole').slice(0, 40), helps: d('fHelps').slice(0, 300), bothers: d('fBothers').slice(0, 300), welcome: d('fWelcome').slice(0, 300), color: safeColor(ui.form.color), lang: ui.form.lang === 'en' ? 'en' : 'fr', simple: !!ui.form.simple };
-  const editing = ui.editId;
+  const editing = ui.editId ? alter(ui.editId) : null;
+  const role = d('fRole');
+  const fields = {
+    name: name.slice(0, 40),
+    // un rôle de la liste, ou l'ancien terme déjà enregistré (jamais effacé sans le vouloir)
+    role: ROLES.includes(role) || (editing && role === editing.role) ? role.slice(0, 40) : '',
+    age: d('fAge').slice(0, 12),
+    symbol: SYM[ui.form.symbol] ? ui.form.symbol : '',
+    photo: safePhoto(ui.form.photo),
+    helps: d('fHelps').slice(0, 300),
+    bothers: d('fBothers').slice(0, 300),
+    welcome: d('fWelcome').slice(0, 300),
+    color: safeColor(ui.form.color),
+    lang: ui.form.lang === 'en' ? 'en' : 'fr',
+    simple: !!ui.form.simple
+  };
   if (editing) {
-    Object.assign(alter(editing), fields);
-    ui.profileId = editing;
-    ui.sheet = 'profile';
+    Object.assign(editing, fields);
+    // Si cet alter est au front, l'interface prend tout de suite sa langue.
+    if (ui.front.includes(editing.id)) ui.langOverride = null;
+    ui.editId = null;
+    if (ui.screen === 'who') {
+      ui.sheet = null;
+    } else {
+      ui.profileId = editing.id;
+      ui.sheet = 'profile';
+    }
   } else {
-    ui.data.alters.push(Object.assign({ id: uid(), created: Date.now() }, fields));
-    ui.sheet = null;
+    // Nouvel espace : on demande « Qui est là ? » avec ce nouvel alter déjà coché (et dans sa langue).
+    const a = Object.assign({ id: uid(), created: Date.now() }, fields);
+    ui.data.alters.push(a);
+    ui.editId = null;
+    persist();
+    goWho();
+    ui.pickFront = [a.id];
+    ui.pickUnknown = false;
   }
-  ui.editId = null;
   persist();
   render();
   showToast(t('saved'));
@@ -945,6 +1203,7 @@ async function changeCode() {
   render();
 }
 async function exportBackup() {
+  if (ui.busy) return;
   try { await flush(); } catch (e) { /* ignoré */ }
   const blob = new Blob([JSON.stringify(store.exportAll())], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -993,11 +1252,12 @@ function wipeAll() {
 }
 async function sendFriend() {
   const text = (ui.drafts.friendText || '').trim();
-  if (!text) return;
+  const name = (ui.drafts.friendName || '').trim();
+  if (!text || !name) return; // le prénom est obligatoire : le système sait qui a écrit
   ui.busy = true;
   render();
   try {
-    await store.addFriendNote({ ts: Date.now(), text: text.slice(0, 2000), like: (ui.drafts.friendWho || '').trim().slice(0, 60), name: (ui.drafts.friendName || '').trim().slice(0, 40) });
+    await store.addFriendNote({ ts: Date.now(), text: text.slice(0, 2000), name: name.slice(0, 40) });
     ui.drafts = {};
     ui.screen = 'friendSent';
   } catch (e) {
@@ -1034,7 +1294,13 @@ const ACTIONS = {
   newAlter: () => openAlterForm(null),
   lockNow: () => lockNow(),
   goWho: () => goWho(),
-  toggleLang: () => { ui.langOverride = lang() === 'fr' ? 'en' : 'fr'; render(); },
+  setUiLang: (d) => { ui.langOverride = d.l === 'fr' || d.l === 'en' ? d.l : null; render(); },
+  setTheme: (d) => { applyTheme(d.th, true); render(); },
+  formSymbol: (d) => { ui.form.symbol = SYM[d.s] ? d.s : ''; ui.form.photo = ''; render(); },
+  editEntry: (d) => openEditEntry(d.id),
+  editMsg: (d) => openEditMsg(d.id),
+  penColor: (d) => { ui.penColor = safeColor(d.c); render(); },
+  undoStroke: () => { ui.draftPaths.pop(); cur = null; updatePad(true); updateEnables(); },
   openHelp: () => { ui.sheet = 'help'; render(); },
   tab: (d) => goTab(d.tab),
   openTrace: () => openTrace(),
@@ -1049,7 +1315,7 @@ const ACTIONS = {
   openSettings: () => { ui.sheet = 'settings'; render(); },
   closeSheet: () => closeSheet(),
   mood: (d) => { ui.draftMood = ui.draftMood === d.m ? null : d.m; render(); },
-  clearDrawing: () => { ui.draftPaths = []; cur = null; updatePad(); updateEnables(); },
+  clearDrawing: () => { ui.draftPaths = []; cur = null; updatePad(true); updateEnables(); },
   saveTrace: () => saveTrace(),
   msgTo: (d) => { ui.msgTo = d.to; render(); },
   sendMsg: () => sendMsg(),
@@ -1087,11 +1353,43 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (!el || !el.dataset) return;
+  if (el.dataset.draft) { ui.drafts[el.dataset.draft] = el.value; updateEnables(); return; } // menus déroulants
   if (el.dataset.toggle) { ui[el.dataset.toggle] = el.checked; updateEnables(); return; }
   if (el.dataset.form) { ui.form[el.dataset.form] = el.checked; return; }
   if (el.dataset.meta === 'allowFriend') { store.setMetaField('allowFriend', el.checked); return; }
-  if (el.dataset.file === 'import') { handleImport(el.files && el.files[0]); el.value = ''; }
+  if (el.dataset.file === 'import') { handleImport(el.files && el.files[0]); el.value = ''; return; }
+  if (el.dataset.file === 'avatar') { loadAvatarPhoto(el.files && el.files[0]); el.value = ''; }
 });
+
+// Photo d'avatar : recadrée en carré 192 px et réencodée (les métadonnées, dont la position GPS, disparaissent).
+async function loadAvatarPhoto(file) {
+  if (!file || !/^image\//.test(file.type || 'image/')) { showToast(t('avPhotoBad')); return; }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const S = 192;
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!side) throw new Error('empty');
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const g = c.getContext('2d');
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(0, 0, S, S);
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, S, S);
+    const data = c.toDataURL('image/jpeg', 0.82);
+    if (!safePhoto(data)) throw new Error('bad');
+    if (ui.sheet !== 'alterForm') return;
+    ui.form.photo = data;
+    ui.form.symbol = '';
+    render();
+  } catch (e) {
+    showToast(t('avPhotoBad'));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
@@ -1110,14 +1408,27 @@ document.addEventListener('keydown', (ev) => {
 // Dessin au doigt (SVG)
 let cur = null;
 function padPoint(pad, ev) {
+  const h = Number(pad.dataset.h) || PAD_H_TRACE;
   const r = pad.getBoundingClientRect();
-  const x = Math.round((ev.clientX - r.left) * 320 / Math.max(1, r.width));
-  const y = Math.round((ev.clientY - r.top) * 140 / Math.max(1, r.height));
-  return [Math.max(0, Math.min(320, x)), Math.max(0, Math.min(140, y))];
+  const x = Math.round((ev.clientX - r.left) * PAD_W / Math.max(1, r.width));
+  const y = Math.round((ev.clientY - r.top) * h / Math.max(1, r.height));
+  return [Math.max(0, Math.min(PAD_W, x)), Math.max(0, Math.min(h, y))];
 }
-function updatePad() {
-  const p = document.getElementById('padPath');
-  if (p) p.setAttribute('d', ui.draftPaths.concat(cur ? [cur] : []).join(' '));
+// all = true : redessine aussi les traits terminés (après « Annuler le trait » ou « Effacer »)
+function updatePad(all) {
+  const c = document.getElementById('padCur');
+  if (c) {
+    c.setAttribute('d', cur ? cur.d : '');
+    if (cur) c.setAttribute('stroke', cur.c);
+  }
+  if (all) {
+    const g = document.getElementById('padPaths');
+    if (g) g.innerHTML = strokesSVG(ui.draftPaths);
+  }
+}
+function currentPen() {
+  const a = firstFront();
+  return safeColor(ui.penColor || (a && !PEN_COLORS.includes(a.color) ? a.color : PEN_COLORS[0]));
 }
 document.addEventListener('pointerdown', (ev) => {
   const pad = ev.target.closest && ev.target.closest('#pad');
@@ -1125,7 +1436,7 @@ document.addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
   try { pad.setPointerCapture(ev.pointerId); } catch (e) { /* facultatif */ }
   const [x, y] = padPoint(pad, ev);
-  cur = 'M' + x + ' ' + y + ' l0.5 0';
+  cur = { d: 'M' + x + ' ' + y + ' l0.5 0', c: currentPen() };
   updatePad();
 });
 document.addEventListener('pointermove', (ev) => {
@@ -1133,14 +1444,14 @@ document.addEventListener('pointermove', (ev) => {
   const pad = document.getElementById('pad');
   if (!pad) { cur = null; return; }
   const [x, y] = padPoint(pad, ev);
-  cur += ' L' + x + ' ' + y;
+  cur.d += ' L' + x + ' ' + y;
   updatePad();
 });
 function endStroke() {
   if (!cur) return;
   ui.draftPaths.push(cur);
   cur = null;
-  updatePad();
+  updatePad(true);
   updateEnables();
 }
 document.addEventListener('pointerup', endStroke);
@@ -1163,8 +1474,24 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => { flush().catch(() => {}); });
 
+// ---------- thèmes ----------
+function currentTheme() {
+  const th = document.documentElement.dataset.theme;
+  return THEMES.some((x) => x.id === th) ? th : 'indigo';
+}
+function applyTheme(id, save) {
+  const th = THEMES.find((x) => x.id === id) || THEMES[0];
+  document.documentElement.dataset.theme = th.id;
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', th.meta);
+  if (save) store.setTheme(th.id);
+}
+
 // ---------- démarrage ----------
 function boot() {
+  // Thème choisi sur ce téléphone ; sinon sombre si le téléphone est en mode sombre.
+  const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(store.getTheme() || (dark ? 'dark' : 'indigo'), false);
   const meta = store.getMeta();
   const nav = (navigator.language || 'fr').toLowerCase();
   ui.baseLang = meta && meta.lang ? (meta.lang === 'en' ? 'en' : 'fr') : nav.startsWith('en') ? 'en' : 'fr';

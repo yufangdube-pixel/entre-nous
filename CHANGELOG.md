@@ -1,5 +1,8 @@
 # Journal des versions / Changelog
 
+## 1.8.2
+- Nouveau logo (une porte entrouverte) en tons de terre, volontairement neutre : aucune couleur de drapeau ou de ruban de sensibilisation, et ni le nom, ni l'icône, ni la description n'indiquent un diagnostic.
+
 ## 1.8.1
 - Dans les panneaux (trace, message…), la zone de texte ne se réduit plus à une ligne.
 - Guide d'utilisation et dossier de présentation en PDF.

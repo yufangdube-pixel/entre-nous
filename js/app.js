@@ -6,7 +6,7 @@ import * as passkey from './passkey.js';
 import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.8.1';
+const VERSION = '1.8.2';
 const MIN_CODE = 6; // pour ouvrir : les anciens codes de 6 chiffres marchent encore
 const MIN_NEW_CODE = 8; // pour un nouveau code : 8 chiffres ou plus
 const MAX_CODE = 12;
@@ -359,7 +359,7 @@ function icon(name, size = 20, sw = 2) {
 function symIcon(name, size) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SYM[name]}</svg>`;
 }
-const LOGO = '<svg class="logo" width="76" height="48" viewBox="0 0 76 48" aria-hidden="true"><circle cx="27" cy="24" r="21" fill="#7D93FF" fill-opacity="0.9"/><circle cx="49" cy="24" r="21" fill="#FF8A65" fill-opacity="0.85"/></svg>';
+const LOGO = '<svg class="logo" width="48" height="56" viewBox="124 100 264 320" aria-hidden="true"><path d="M136 408V232a120 120 0 0 1 240 0V408Z" fill="#C27A4F"/><path d="M256 408V112a120 120 0 0 1 120 120V408Z" fill="#E6CFA7"/><path d="M256 408V176a56 56 0 0 1 56 56V408Z" fill="#FBF6EC"/></svg>';
 
 // Avatar : photo, symbole ou initiale (dans cet ordre). « look » permet un aperçu avant d'enregistrer.
 function avatar(a, size = 36, look) {

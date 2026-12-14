@@ -286,3 +286,10 @@ body.veiled #app { visibility: hidden; } /* caché dans l'aperçu du multitâche
 #updbar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--toast-bg); color: var(--toast-ink); font-weight: 700; font-size: 14px; box-shadow: 0 6px 18px var(--shadow); max-width: 92vw; }
 #updbar button { min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--toast-ink); color: var(--toast-bg); font-weight: 700; }
 .draftbox .row { margin-top: 4px; }
+
+/* v1.8 : limites, confidentialité, consentement */
+.check.dark { color: var(--night-ink, #fff); align-items: flex-start; padding: 6px 0; }
+.check.dark input { margin-top: 3px; }
+.card-dark h3 { font-size: 15px; margin-top: 10px; }
+.card-dark p + h3 { margin-top: 12px; }
+.box h3 + p { margin-top: 2px; }

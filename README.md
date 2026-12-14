@@ -99,3 +99,8 @@ Pour tester sur l'ordinateur : `python3 -m http.server 8080` dans le dossier, pu
 © DIYu. Tous droits réservés.
 Police Atkinson Hyperlegible © Braille Institute of America, sous licence SIL Open Font License 1.1.
 Icônes inspirées de Feather (licence MIT) et Lucide (licence ISC).
+
+
+## Confidentialité et dossier de présentation (v1.8)
+
+L'appli affiche ce qu'elle est et n'est pas, avec une page « Confidentialité et limites » (accueil et Réglages), et les ressources de crise 9-8-8, Info-Social 811 et 911 dans l'aide. Les documents `docs/confidentialite.md` (FR/EN) et `docs/dossier-presentation.md` décrivent le parcours des données, la sécurité, l'accessibilité, les tests et ce qui n'a pas été fait.

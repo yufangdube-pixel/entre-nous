@@ -6,7 +6,7 @@ import * as passkey from './passkey.js';
 import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.7.1';
+const VERSION = '1.8.0';
 const MIN_CODE = 6; // pour ouvrir : les anciens codes de 6 chiffres marchent encore
 const MIN_NEW_CODE = 8; // pour un nouveau code : 8 chiffres ou plus
 const MAX_CODE = 12;
@@ -471,9 +471,19 @@ function renderSetup() {
       <p class="tagline">${esc(t('tagline'))}</p>
       <div class="card-dark"><h2>${esc(t('welcomeTitle'))}</h2><p>${esc(t('welcomeBody'))}</p></div>
       <div class="card-dark"><h2>${icon('lock', 18)}<span>${esc(t('privacyTitle'))}</span></h2><p>${esc(t('privacyBody'))}</p></div>
-      <button class="btn light big" data-act="setupStart">${esc(t('start'))}</button>
+      <div class="card-dark"><h2>${esc(t('limitsTitle'))}</h2><p>${esc(t('limitsBody'))}</p>
+        <label class="check dark"><input type="checkbox" data-toggle="setupConsent" ${ui.setupConsent ? 'checked' : ''}><span>${esc(t('consentLabel'))}</span></label>
+        <button class="linkbtn light" data-act="setupPrivacy">${icon('lock', 18)}<span>${esc(t('privacyRead'))}</span></button></div>
+      <button class="btn light big" data-act="setupStart" data-enable="setupConsent">${esc(t('start'))}</button>
       <label class="linkbtn light filebtn center">${icon('upload', 18)}<span>${esc(t('restore'))}</span><input type="file" accept=".json,application/json" data-file="import" class="sr"></label>
       <p class="foot">${esc(t('footer'))}</p>
+    </section>`;
+  }
+  if (s === 'privacy') {
+    return `<section class="screen night setup safe scroll">
+      <div class="row between"><button class="linkbtn light" data-act="setupBack">${icon('back', 18)}<span>${esc(t('back'))}</span></button>${langSwitch(true)}</div>
+      <h1 class="h1 light">${esc(t('privacyPage'))}</h1>
+      <div class="card-dark">${privacyHTML()}</div>
     </section>`;
   }
   if (s === 'face') {
@@ -603,7 +613,7 @@ function renderApp() {
   if (tab === 'messages') fab = `<button class="fab" data-act="openMessage">${icon('pen', 20)}<span>${esc(t('write'))}</span></button>`;
   return `<section class="screen app">
     <header class="topbar">
-      <button class="frontchip" data-act="goWho" aria-label="${esc(t('atFront') + ' : ' + frontLabel() + '. ' + t('change'))}">${avatars(ui.front, 34)}<span class="fc-text"><span class="fc-label">${esc(t('atFront'))}</span><span class="fc-name">${esc(frontLabel())}</span></span></button>
+      <button class="frontchip" data-act="goWho">${avatars(ui.front, 34)}<span class="fc-text"><span class="fc-label">${esc(t('atFront'))}</span> <span class="fc-name">${esc(frontLabel())}</span></span><span class="sr"> (${esc(t('change'))})</span></button>
       <span class="grow"></span>
       <button class="iconbtn" data-act="openSettings" aria-label="${esc(t('settings'))}">${icon('gear', 21)}</button>
       <button class="iconbtn" data-act="lockNow" aria-label="${esc(t('lock'))}">${icon('lock', 20)}</button>
@@ -743,8 +753,8 @@ function renderSimple() {
 
 // ---------- feuilles (panneaux du bas) ----------
 function renderSheet() {
-  const titles = { trace: ui.editEntry ? t('editTrace') : t('traceTitle'), draw: t('simpleDraw'), message: ui.editMsg ? t('editMsg') : t('write'), help: t('helpTitle'), claim: t('claimTitle'), profile: t('profileTitle'), alterForm: ui.editId ? t('editSpace') : t('createSpace'), settings: t('settingsTitle') };
-  const bodies = { trace: sheetTrace, draw: sheetDraw, message: sheetMessage, help: sheetHelp, claim: sheetClaim, profile: sheetProfile, alterForm: sheetAlterForm, settings: sheetSettings };
+  const titles = { trace: ui.editEntry ? t('editTrace') : t('traceTitle'), draw: t('simpleDraw'), message: ui.editMsg ? t('editMsg') : t('write'), help: t('helpTitle'), claim: t('claimTitle'), profile: t('profileTitle'), alterForm: ui.editId ? t('editSpace') : t('createSpace'), settings: t('settingsTitle'), privacy: t('privacyPage') };
+  const bodies = { trace: sheetTrace, draw: sheetDraw, message: sheetMessage, help: sheetHelp, claim: sheetClaim, profile: sheetProfile, alterForm: sheetAlterForm, settings: sheetSettings, privacy: sheetPrivacy };
   // Bouton « Valider » toujours visible en haut, même quand le clavier cache le bas de l'écran.
   const valid = { trace: ['saveTrace', 'trace'], draw: ['saveTrace', 'trace'], message: ['sendMsg', 'msg'], alterForm: ['saveAlter', 'fName'] }[ui.sheet];
   const body = bodies[ui.sheet] ? bodies[ui.sheet]() : '';
@@ -791,11 +801,22 @@ function sheetMessage() {
     <div class="row gap"><button class="btn secondary grow" data-act="closeSheet">${esc(t('cancel'))}</button><button class="btn primary grow" data-act="sendMsg" data-enable="msg">${esc(ui.editMsg ? t('validate') : t('send'))}</button></div>`;
 }
 
+function privacyHTML() {
+  return `<p>${esc(t('limitsBody'))}</p>${t('privacyDetail').map((x) => `<h3>${esc(x[0])}</h3><p>${esc(x[1])}</p>`).join('')}`;
+}
+
+function sheetPrivacy() {
+  return `<section class="box">${privacyHTML()}</section><button class="btn secondary" data-act="closeSheet">${esc(t('close'))}</button>`;
+}
+
 function sheetHelp() {
   return `<section class="box green"><span class="label">${esc(t('groundTitle'))}</span><p>${esc(t('groundBody'))}</p><p>${esc(t('breathe'))}</p></section>
     <section class="box rose"><span class="label">${esc(t('crisisTitle'))}</span><p>${esc(t('crisisBody'))}</p>
       <div class="row gap wrap"><a class="btn primary grow" href="tel:988">${icon('phone', 18)}<span>${esc(t('call988'))}</span></a><a class="btn secondary grow" href="sms:988">${icon('msg', 18)}<span>${esc(t('text988'))}</span></a></div>
+      <p class="small">${esc(t('infoSocialSub'))}</p>
+      <div class="row gap wrap"><a class="btn secondary grow" href="tel:811">${icon('phone', 18)}<span>${esc(t('infoSocial'))}</span></a></div>
       <p><b>${esc(t('emergency'))}</b></p></section>
+    <button class="linkbtn" data-act="openPrivacy">${icon('lock', 18)}<span>${esc(t('privacyPage'))}</span></button>
     <button class="btn secondary" data-act="closeSheet">${esc(t('close'))}</button>`;
 }
 
@@ -856,6 +877,8 @@ function sheetSettings() {
     ${storageBoxHTML()}
     ${trashHTML()}
     ${wipeBoxHTML()}
+    <section class="box"><h3>${esc(t('privacyPage'))}</h3><p class="muted small">${esc(t('limitsBody'))}</p>
+      <button class="btn secondary" data-act="openPrivacy">${icon('lock', 18)}<span>${esc(t('privacyRead'))}</span></button></section>
     <section class="box"><h3>${esc(t('about'))}</h3><p class="muted small">${esc(t('aboutBody', { v: VERSION }))}</p><p class="muted small">© DIYu</p></section>`;
 }
 
@@ -912,6 +935,7 @@ function canDo(rule) {
   switch (rule) {
     case 'pinok':
       return ui.pin.length >= minPin() && !ui.busy && !(ui.screen === 'lock' && store.lockoutRemaining() > 0);
+    case 'setupConsent': return !!ui.setupConsent;
     case 'idle': return !ui.busy; // pas de sauvegarde pendant un changement de code
     case 'fName': return !!d('fName');
     case 'friendText': return !!d('friendText') && !!d('friendName') && !ui.busy;
@@ -1762,7 +1786,7 @@ function wipeAll() {
   clearTimeout(saveTimer);
   saveTimer = null;
   store.wipe();
-  Object.assign(ui, { key: null, data: null, sheet: null, confirm: null, front: [], pin: '', pin1: '', err: '', drafts: {}, screen: 'setup', setupStep: 'welcome' });
+  Object.assign(ui, { key: null, data: null, sheet: null, confirm: null, front: [], pin: '', pin1: '', err: '', drafts: {}, screen: 'setup', setupStep: 'welcome', setupConsent: false });
   render();
 }
 async function sendFriend() {
@@ -1822,6 +1846,8 @@ const ACTIONS = {
   penColor: (d) => { ui.penColor = safeColor(d.c); render(); },
   undoStroke: () => { ui.draftPaths.pop(); cur = null; updatePad(true); updateEnables(); },
   openHelp: () => { ui.sheet = 'help'; render(); },
+  openPrivacy: () => { ui.sheet = 'privacy'; render(); },
+  setupPrivacy: () => { ui.setupStep = 'privacy'; render(); },
   tab: (d) => goTab(d.tab),
   openTrace: () => openTrace(),
   openMessage: () => openMessage(),
@@ -2037,7 +2063,7 @@ window.addEventListener('storage', (ev) => {
   } else if (ui.screen === 'lock') {
     if (!store.hasVault()) {
       ui.screen = 'setup';
-      ui.setupStep = 'welcome';
+      ui.setupStep = 'welcome'; ui.setupConsent = false;
     }
     render();
   }
@@ -2111,7 +2137,7 @@ function boot() {
     if (store.lockoutRemaining() > 0) { ui.err = 'tooMany'; startCountdown(); }
   } else {
     ui.screen = 'setup';
-    ui.setupStep = 'welcome';
+    ui.setupStep = 'welcome'; ui.setupConsent = false;
   }
   render();
   // Le téléphone a-t-il Face ID, Touch ID ou une empreinte ? (pour le proposer à l'installation)

@@ -3,9 +3,10 @@
 import { T } from './i18n.js';
 import * as store from './store.js';
 import * as passkey from './passkey.js';
+import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const MIN_CODE = 6;
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
@@ -71,6 +72,10 @@ const ui = {
   editMsg: null,
   multiOpen: {},
   facePending: null,
+  showCode: false, // écran verrouillé : Face ID d'abord, le code seulement si on le demande ou si Face ID échoue
+  canFace: false, // le téléphone a Face ID / Touch ID / empreinte (vérifié au démarrage)
+  setupFace: null, // installation : passkey créée avant le code { id, prf, salt }
+  setupFaceId: null, // installation : passkey créée, secret à confirmer
   msgTo: 'all',
   msgDifficult: false,
   claimFor: null,
@@ -424,15 +429,18 @@ function renderLock() {
   const meta = store.getMeta() || {};
   const wait = store.lockoutRemaining();
   const msg = ui.busy ? t('unlocking') : ui.err ? errText() : t('enterCode');
+  const face = store.passkeyIds().length > 0;
+  const pad = !face || ui.showCode;
   return `<section class="screen night lock safe scroll">
     <div class="row end">${langSwitch(true)}</div>
     ${LOGO}
     <h1 class="brand">Entre nous</h1>
     <p class="tagline">${esc(t('tagline'))}</p>
-    ${store.passkeyIds().length ? `<button class="btn light big facebtn" data-act="unlockFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 24)}<span>${esc(t('faceBtn'))}</span></button>` : ''}
-    ${dots()}
+    ${face ? `<button class="btn light big facebtn" data-act="unlockFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 24)}<span>${esc(ui.showCode ? t('faceRetry') : t('faceBtn'))}</span></button>` : ''}
+    ${pad ? `${dots()}
     <p class="pinmsg ${ui.err ? 'err' : ''}" role="status">${esc(msg)}</p>
-    ${keypad(ui.busy || wait > 0)}
+    ${keypad(ui.busy || wait > 0)}` : `<p class="pinmsg ${ui.err ? 'err' : ''}" role="status">${ui.busy ? esc(t('unlocking')) : ui.err ? esc(errText()) : '&nbsp;'}</p>
+    <button class="linkbtn light" data-act="showCode">${icon('lock', 18)}<span>${esc(t('useCode'))}</span></button>`}
     <p class="privacy">${icon('lock', 16)}<span>${esc(t('privacy'))}</span></p>
     ${meta.allowFriend !== false ? `<button class="linkbtn light" data-act="goFriend">${icon('pen', 18)}<span>${esc(t('friendLink'))}</span></button>` : ''}
     <div class="grow"></div>
@@ -455,11 +463,25 @@ function renderSetup() {
       <p class="foot">${esc(t('footer'))}</p>
     </section>`;
   }
+  if (s === 'face') {
+    const step2 = !!ui.setupFaceId;
+    return `<section class="screen night setup safe scroll">
+      <div class="row between"><button class="linkbtn light" data-act="setupBack">${icon('back', 18)}<span>${esc(t('back'))}</span></button>${langSwitch(true)}</div>
+      <div class="logo">${icon('face', 64, 1.6)}</div>
+      <h1 class="h1 light">${esc(t('faceTitle'))}</h1>
+      <div class="card-dark"><p>${esc(t('faceWhy'))}</p><p>${esc(t('faceWarn'))}</p></div>
+      ${step2 ? `<p class="tagline"><b>${esc(t('faceStep2'))}</b></p><button class="btn light big" data-act="setupFaceConfirm" ${ui.busy ? 'disabled' : ''}>${icon('face', 22)}<span>${esc(t('faceConfirm'))}</span></button>`
+        : `<button class="btn light big" data-act="setupFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 22)}<span>${esc(t('faceEnableNow'))}</span></button>`}
+      <button class="linkbtn light center" data-act="setupSkipFace">${esc(t('faceSkip'))}</button>
+    </section>`;
+  }
   if (s === 'code' || s === 'confirm') {
+    const backup = !!ui.setupFace;
     return `<section class="screen night lock safe scroll">
       <div class="row"><button class="linkbtn light" data-act="setupBack">${icon('back', 18)}<span>${esc(t('back'))}</span></button></div>
-      <h1 class="h1 light">${esc(t(s === 'code' ? 'createCode' : 'confirmCode'))}</h1>
-      <p class="tagline">${esc(t(s === 'code' ? 'createCodeSub' : 'confirmCodeSub'))}</p>
+      ${backup && s === 'code' ? `<p class="okline">${icon('check', 18, 2.5)}<span>${esc(t('faceReady'))}</span></p>` : ''}
+      <h1 class="h1 light">${esc(s === 'code' ? (backup ? t('createCodeBackup') : t('createCode')) : t('confirmCode'))}</h1>
+      <p class="tagline">${esc(s === 'code' ? (backup ? t('createCodeBackupSub') : t('createCodeSub')) : t('confirmCodeSub'))}</p>
       ${dots()}
       <p class="pinmsg ${ui.err ? 'err' : ''}" role="status">${ui.err ? esc(t(ui.err)) : '&nbsp;'}</p>
       ${keypad(false)}
@@ -924,6 +946,7 @@ function askConfirm(text, yes) {
 // ---------- code ----------
 function onKey(k) {
   if (ui.busy) return;
+  if (ui.screen === 'lock' && !ui.showCode) ui.showCode = true; // on tape le code au clavier : on l'affiche
   if (k === 'del') {
     ui.pin = ui.pin.slice(0, -1);
     if (ui.err !== 'tooMany') ui.err = '';
@@ -998,23 +1021,36 @@ async function tryUnlock() {
 }
 
 // Face ID ou empreinte : aucun code à retenir. La pause après des codes ratés ne s'applique pas ici.
-async function unlockFace() {
+async function unlockFace(auto) {
   if (ui.busy) return;
   ui.err = '';
-  let res;
+  const started = Date.now();
   try {
-    // appelé tout de suite après le toucher (le téléphone l'exige)
+    // appelé tout de suite (certains téléphones l'exigent juste après un toucher)
     const asked = passkey.open(store.prfSalt(), store.passkeyIds());
     ui.busy = true;
     render();
-    res = await asked;
+    const res = await asked;
     const opened = await store.unlockWithPasskey(res.id, res.prf);
     await enterApp(opened.key, opened.data);
   } catch (e) {
     ui.busy = false;
-    ui.err = e && e.name === 'NotAllowedError' ? '' : 'faceFail';
+    const blocked = auto && e && e.name === 'NotAllowedError' && Date.now() - started < 700;
+    if (!blocked) {
+      // annulé ou raté : on propose le code, Face ID reste disponible
+      ui.showCode = true;
+      if (!(e && e.name === 'NotAllowedError')) ui.err = 'faceFail';
+    }
     render();
   }
+}
+// Face ID se lance tout seul quand l'appli s'ouvre ou revient à l'écran (pas juste après « Verrouiller »).
+let faceAuto = true;
+function autoFace() {
+  if (!faceAuto || ui.screen !== 'lock' || ui.busy || ui.showCode || document.visibilityState !== 'visible') return;
+  if (!store.passkeyIds().length) return; // la pause après des codes faux ne bloque pas Face ID
+  faceAuto = false;
+  unlockFace(true);
 }
 
 async function enterApp(key, data) {
@@ -1096,7 +1132,8 @@ async function finishSetup(useDemo) {
   ui.setupStep = 'creating';
   render();
   try {
-    const key = await store.createVault(ui.pin1, data, { lang: ui.baseLang });
+    const key = await store.createVault(ui.pin1, data, { lang: ui.baseLang, face: ui.setupFace });
+    ui.setupFace = null; // le secret Face ID ne reste pas en mémoire
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     ui.key = key;
     ui.data = migrate(data);
@@ -1162,6 +1199,8 @@ function goTab(tab) {
 
 async function lockNow() {
   try { await flush(); } catch (e) { /* déjà signalé */ }
+  ui.showCode = false;
+  faceAuto = false; // après « Verrouiller », pas de Face ID automatique tout de suite
   if ($toast) $toast.classList.remove('show');
   ui.key = null;
   ui.data = null;
@@ -1469,6 +1508,52 @@ async function finishFace(id, prf) {
   render();
 }
 
+// Installation : Face ID d'abord. La clé du carnet n'existe pas encore : on garde le secret
+// en mémoire le temps de choisir le code de secours, puis tout est chiffré ensemble.
+async function setupFace() {
+  if (ui.busy) return;
+  const salt = b64(crypto.getRandomValues(new Uint8Array(32)));
+  try {
+    const asked = passkey.create(salt, [], 'Entre nous');
+    ui.busy = true;
+    render();
+    const res = await asked;
+    ui.busy = false;
+    if (res.prf) {
+      ui.setupFace = { id: res.id, prf: res.prf, salt };
+      ui.setupStep = 'code';
+    } else {
+      ui.setupFaceId = { id: res.id, salt };
+    }
+    render();
+  } catch (e) {
+    ui.busy = false;
+    const msg = faceError(e);
+    if (msg === t('faceNoSupport')) ui.setupStep = 'code'; // pas possible ici : on passe au code
+    render();
+    showToast(msg);
+  }
+}
+async function setupFaceConfirm() {
+  if (ui.busy || !ui.setupFaceId) return;
+  const pend = ui.setupFaceId;
+  try {
+    const asked = passkey.open(pend.salt, [pend.id]);
+    ui.busy = true;
+    render();
+    const res = await asked;
+    ui.setupFace = { id: res.id, prf: res.prf, salt: pend.salt };
+    ui.setupFaceId = null;
+    ui.busy = false;
+    ui.setupStep = 'code';
+    render();
+  } catch (e) {
+    ui.busy = false;
+    render();
+    showToast(faceError(e));
+  }
+}
+
 // ---------- actions protégées : code + 24 h ----------
 async function planProtected(kind, draftKey) {
   const pin = (ui.drafts[draftKey] || '').trim();
@@ -1575,7 +1660,11 @@ const ACTIONS = {
   goFriend: () => { ui.drafts = {}; ui.screen = 'friend'; render(); },
   goLock: () => { ui.drafts = {}; ui.screen = 'lock'; render(); },
   sendFriend: () => sendFriend(),
-  setupStart: () => { ui.setupStep = 'code'; ui.pin = ''; ui.pin1 = ''; ui.err = ''; render(); },
+  setupStart: () => { ui.setupStep = ui.canFace && !ui.setupFace ? 'face' : 'code'; ui.pin = ''; ui.pin1 = ''; ui.err = ''; render(); },
+  setupFace: () => setupFace(),
+  setupFaceConfirm: () => setupFaceConfirm(),
+  setupSkipFace: () => { ui.setupFace = null; ui.setupFaceId = null; ui.setupStep = 'code'; render(); },
+  showCode: () => { ui.showCode = true; render(); },
   setupBack: () => { ui.setupStep = ui.setupStep === 'confirm' ? 'code' : 'welcome'; ui.pin = ''; ui.pin1 = ''; ui.err = ''; render(); },
   finishSetup: () => finishSetup(false),
   finishDemo: () => finishSetup(true),
@@ -1787,7 +1876,10 @@ document.addEventListener('visibilitychange', () => {
     hiddenAt = Date.now();
     flush().catch(() => {});
   } else if (ui.key && hiddenAt && Date.now() - hiddenAt > HIDDEN_LOCK_MS) {
-    lockNow();
+    lockNow().then(() => { faceAuto = true; autoFace(); });
+  } else if (!ui.key && ui.screen === 'lock') {
+    faceAuto = true; // retour dans l'appli : Face ID se relance tout seul
+    autoFace();
   }
 });
 window.addEventListener('pagehide', () => { flush().catch(() => {}); });
@@ -1831,6 +1923,10 @@ function boot() {
     ui.setupStep = 'welcome';
   }
   render();
+  // Le téléphone a-t-il Face ID, Touch ID ou une empreinte ? (pour le proposer à l'installation)
+  passkey.platformAvailable().then((v) => { ui.canFace = v; }).catch(() => {});
+  // Face ID se lance tout seul à l'ouverture
+  setTimeout(autoFace, 250);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

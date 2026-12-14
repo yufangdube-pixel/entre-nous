@@ -10,6 +10,16 @@ export function available() {
   return !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
 }
 
+// Le téléphone a-t-il un capteur (Face ID, Touch ID, empreinte) utilisable par le web ?
+export async function platformAvailable() {
+  if (!available() || !window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return false;
+  try {
+    return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch (e) {
+    return false;
+  }
+}
+
 function prfResult(cred) {
   const ext = cred && cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
   const r = ext && ext.prf && ext.prf.results && ext.prf.results.first;

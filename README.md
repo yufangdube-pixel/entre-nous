@@ -17,7 +17,7 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 - **Langue par alter :** l'interface passe au français ou à l'anglais selon qui est au front, et change tout de suite quand on choisit la langue dans l'inscription. On peut aussi forcer une langue dans les Réglages.
 - **Mode simple** pour les alters enfants : gros boutons, humeur, et une page juste pour dessiner (grande zone, crayons de couleur, « Annuler le trait », sans champ texte).
 - **Mot d'un proche :** depuis l'écran verrouillé, un proche écrit ce qu'il veut dire à la personne, sans pouvoir lire le carnet. Son prénom est obligatoire, pour que le système sache qui a écrit.
-- **Face ID ou empreinte :** tous les alters partagent le même corps, donc le téléphone reconnaît le visage ou le doigt peu importe qui est au front. Personne n'a de code à retenir ; le code reste en secours. À activer dans les Réglages.
+- **Face ID ou empreinte d'abord :** tous les alters partagent le même corps, donc le téléphone reconnaît le visage ou le doigt peu importe qui est au front. À la première ouverture, l'appli propose Face ID tout de suite, puis un code chiffré de secours. Ensuite, Face ID se lance tout seul quand on ouvre l'appli (ou qu'on y revient) ; le clavier du code apparaît seulement si on touche « Utiliser le code » ou si Face ID est annulé. On peut aussi l'activer plus tard dans les Réglages.
 - **Protections contre les blocages volontaires :**
   - des codes faux tapés exprès déclenchent une pause de sécurité, mais Face ID / l'empreinte ouvre quand même ;
   - changer le code ne coupe pas Face ID, et une note dans le fil dit qui l'a changé ;

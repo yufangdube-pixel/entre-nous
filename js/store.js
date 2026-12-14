@@ -93,8 +93,14 @@ export async function createVault(pin, data, opts) {
   const kp = await makeKeyPair();
   data.priv = kp.priv;
   const key = await newVaultKey();
-  const vault = { v: 2, prfSalt: b64(crypto.getRandomValues(new Uint8Array(32))), pk: [] };
+  const face = opts && opts.face;
+  const vault = { v: 2, prfSalt: face ? face.salt : b64(crypto.getRandomValues(new Uint8Array(32))), pk: [] };
   vault.code = await codeWrap(pin, key);
+  if (face) {
+    // Face ID choisi à l'installation : la clé est aussi rangée pour la passkey
+    const box = await wrapKey(await prfKek(face.prf), key);
+    vault.pk = [{ id: face.id, iv: box.iv, ct: box.ct, created: Date.now() }];
+  }
   vault.data = await encryptJSON(key, data);
   set(K.vault, vault);
   set(K.meta, { app: 'entre-nous', v: 1, pub: kp.pub, allowFriend: true, lang: opts && opts.lang === 'en' ? 'en' : 'fr' });

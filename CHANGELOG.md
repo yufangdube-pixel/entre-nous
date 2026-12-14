@@ -1,5 +1,8 @@
 # Journal des versions / Changelog
 
+## 1.8.3
+- Logo remis au goût de 2026 : la même porte entrouverte et les mêmes tons de terre, mais en plaques de verre douces (dégradés légers, liseré de lumière, ombre douce). Toujours aucune couleur de cause et aucun symbole qui étiquette. Icônes et favicon refaits.
+
 ## 1.8.2
 - Nouveau logo (une porte entrouverte) en tons de terre, volontairement neutre : aucune couleur de drapeau ou de ruban de sensibilisation, et ni le nom, ni l'icône, ni la description n'indiquent un diagnostic.
 

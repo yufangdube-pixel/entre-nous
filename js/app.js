@@ -6,7 +6,7 @@ import * as passkey from './passkey.js';
 import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.8.2';
+const VERSION = '1.8.3';
 const MIN_CODE = 6; // pour ouvrir : les anciens codes de 6 chiffres marchent encore
 const MIN_NEW_CODE = 8; // pour un nouveau code : 8 chiffres ou plus
 const MAX_CODE = 12;
@@ -359,7 +359,13 @@ function icon(name, size = 20, sw = 2) {
 function symIcon(name, size) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SYM[name]}</svg>`;
 }
-const LOGO = '<svg class="logo" width="48" height="56" viewBox="124 100 264 320" aria-hidden="true"><path d="M136 408V232a120 120 0 0 1 240 0V408Z" fill="#C27A4F"/><path d="M256 408V112a120 120 0 0 1 120 120V408Z" fill="#E6CFA7"/><path d="M256 408V176a56 56 0 0 1 56 56V408Z" fill="#FBF6EC"/></svg>';
+let _lg = 0;
+const logo = () => { const n = 'lg' + (++_lg); return `<svg class="logo" width="52" height="62" viewBox="124 96 264 322" aria-hidden="true"><defs><linearGradient id="${n}bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34454F"/><stop offset="1" stop-color="#151D23"/></linearGradient>
+<radialGradient id="${n}glow" cx=".62" cy=".42" r=".55"><stop offset="0" stop-color="#F6DDB5" stop-opacity=".38"/><stop offset="1" stop-color="#F6DDB5" stop-opacity="0"/></radialGradient>
+<linearGradient id="${n}cu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E39A68"/><stop offset="1" stop-color="#A9613A"/></linearGradient>
+<linearGradient id="${n}sa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3E0BC"/><stop offset="1" stop-color="#D5B88A"/></linearGradient>
+<linearGradient id="${n}cr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFBF2" stop-opacity=".98"/><stop offset="1" stop-color="#F3E8D6" stop-opacity=".9"/></linearGradient>
+<linearGradient id="${n}rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="M132 410V236a124 124 0 0 1 248 0V410Z" fill="url(#${n}cu)"/><path d="M132 410V236a124 124 0 0 1 248 0V410Z" fill="none" stroke="url(#${n}rim)" stroke-width="3"/><path d="M262 410V104a118 118 0 0 1 118 118V410Z" fill="url(#${n}sa)" fill-opacity=".96"/><path d="M262 410V104a118 118 0 0 1 118 118V410Z" fill="none" stroke="url(#${n}rim)" stroke-width="3"/><path d="M262 410V178a54 54 0 0 1 54 54V410Z" fill="url(#${n}cr)"/><path d="M262 410V178a54 54 0 0 1 54 54V410Z" fill="none" stroke="url(#${n}rim)" stroke-width="3"/></svg>`; };
 
 // Avatar : photo, symbole ou initiale (dans cet ordre). « look » permet un aperçu avant d'enregistrer.
 function avatar(a, size = 36, look) {
@@ -446,7 +452,7 @@ function renderLock() {
   const pad = !face || ui.showCode;
   return `<section class="screen night lock safe scroll">
     <div class="row end">${langSwitch(true)}</div>
-    ${LOGO}
+    ${logo()}
     <h1 class="brand">Entre nous</h1>
     <p class="tagline">${esc(t('tagline'))}</p>
     ${face ? `<button class="btn light big facebtn" data-act="unlockFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 24)}<span>${esc(ui.showCode ? t('faceRetry') : t('faceBtn'))}</span></button>` : ''}
@@ -466,7 +472,7 @@ function renderSetup() {
   if (s === 'welcome') {
     return `<section class="screen night setup safe scroll">
       <div class="row end">${langSwitch(true)}</div>
-      ${LOGO}
+      ${logo()}
       <h1 class="brand">Entre nous</h1>
       <p class="tagline">${esc(t('tagline'))}</p>
       <div class="card-dark"><h2>${esc(t('welcomeTitle'))}</h2><p>${esc(t('welcomeBody'))}</p></div>

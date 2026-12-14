@@ -1,4 +1,4 @@
-# Entre nous — Dossier de présentation (v1.8.2)
+# Entre nous — Dossier de présentation (v1.8.3)
 
 Auteur : DIYu (© DIYu) · Appli web installable (PWA), gratuite, sans compte · Français et anglais · https://yufangdube-pixel.github.io/entre-nous/
 
@@ -57,4 +57,4 @@ Clés de traduction FR/EN identiques (284) · parcours complet (113 vérificatio
 - Signalement d'un problème de sécurité : `SECURITY.md`. Historique des versions : `CHANGELOG.md`.
 - Licence : tous droits réservés © DIYu. L'utilisation de l'appli publiée et son évaluation par un organisme sont permises ; le reste demande l'accord écrit de l'auteur (`LICENSE`).
 - Public visé : 18 ans et plus.
-- Identité visuelle neutre : l'icône (une porte entrouverte, tons de terre) évite les couleurs de drapeaux et de rubans de sensibilisation, et ni le nom « Entre nous », ni l'icône, ni la description de l'appli n'indiquent un diagnostic à qui verrait l'écran du téléphone.
+- Identité visuelle neutre : l'icône (une porte entrouverte en plaques de verre douces, tons de terre) évite les couleurs de drapeaux et de rubans de sensibilisation, et ni le nom « Entre nous », ni l'icône, ni la description de l'appli n'indiquent un diagnostic à qui verrait l'écran du téléphone.

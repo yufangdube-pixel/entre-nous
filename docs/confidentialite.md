@@ -1,6 +1,6 @@
 # Entre nous — Confidentialité et limites / Privacy and limits
 
-Version 1.8.0 · © DIYu · Ce document décrit ce que fait l'appli aujourd'hui. Il n'est pas un avis juridique.
+Version 1.8.1 · © DIYu · Ce document décrit ce que fait l'appli aujourd'hui. Il n'est pas un avis juridique.
 
 ## Français
 

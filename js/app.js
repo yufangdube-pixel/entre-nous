@@ -6,7 +6,7 @@ import * as passkey from './passkey.js';
 import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const MIN_CODE = 6; // pour ouvrir : les anciens codes de 6 chiffres marchent encore
 const MIN_NEW_CODE = 8; // pour un nouveau code : 8 chiffres ou plus
 const MAX_CODE = 12;

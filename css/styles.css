@@ -293,3 +293,6 @@ body.veiled #app { visibility: hidden; } /* caché dans l'aperçu du multitâche
 .card-dark h3 { font-size: 15px; margin-top: 10px; }
 .card-dark p + h3 { margin-top: 12px; }
 .box h3 + p { margin-top: 2px; }
+
+/* v1.8.1 : dans un panneau qui défile, rien ne s'écrase (la zone de texte rétrécissait à une ligne) */
+.sheet > * { flex-shrink: 0; }

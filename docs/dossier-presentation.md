@@ -1,4 +1,4 @@
-# Entre nous — Dossier de présentation (v1.8.0)
+# Entre nous — Dossier de présentation (v1.8.1)
 
 Auteur : DIYu (© DIYu) · Appli web installable (PWA), gratuite, sans compte · Français et anglais · https://yufangdube-pixel.github.io/entre-nous/
 

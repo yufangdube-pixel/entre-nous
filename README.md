@@ -24,7 +24,7 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
   - « Effacer toutes les données » et « Désactiver Face ID » demandent le code et se font **24 h plus tard** ; n'importe quel alter peut annuler (bannière en haut du fil) ;
   - un espace retiré va dans une **corbeille 30 jours**, récupérable dans les Réglages ;
   - on ne peut plus remplacer le carnet par une sauvegarde depuis l'intérieur de l'appli : la restauration se fait depuis l'écran d'accueil, après l'effacement.
-- **4 thèmes** (Réglages, icône d'engrenage en haut) : Indigo, Nuage (blanc doux), Verre (transparences) et Sombre. Le mode sombre du téléphone est suivi par défaut.
+- **6 thèmes, chacun en clair ou en sombre** (Réglages, roue dentée en haut) : Indigo, Nuage (blanc doux et sauge), Sarcelle (bleu-vert), Lavande, Argile (terracotta et sauge) et Verre (transparences). Choix *Clair*, *Sombre* ou *Système* (suit le téléphone, par défaut). Tous les textes ont un contraste d'au moins 4,5:1.
 - **Contenu sensible** voilé jusqu'à ce qu'on choisisse de le lire.
 - **Aide :** exercice d'ancrage et ligne 9-8-8.
 - **Hors ligne** et installable sur l'écran d'accueil.
@@ -59,7 +59,9 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 index.html            page unique
 css/styles.css        styles
 js/app.js             écrans, actions, verrouillage automatique
-js/theme.js           applique le thème avant l'affichage
+js/theme.js           applique le thème (et clair/sombre) avant l'affichage
+css/themes.css        couleurs des 6 thèmes × clair/sombre (fichier généré)
+outils/themes.mjs     génère css/themes.css et vérifie les contrastes : node outils/themes.mjs
 js/i18n.js            textes français et anglais
 js/store.js           stockage local chiffré, sauvegarde, mots des proches, actions prévues
 js/passkey.js         ouvrir avec Face ID ou l'empreinte (WebAuthn PRF)

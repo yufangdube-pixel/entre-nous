@@ -15,7 +15,8 @@ const K = {
   theme: 'entreNous.theme',     // en clair : thème d'affichage de ce téléphone (aucune donnée personnelle)
   pending: 'entreNous.pending'  // en clair : action prévue dans 24 h (effacement, arrêt de Face ID)
 };
-const THEME_IDS = ['indigo', 'cloud', 'glass', 'dark'];
+const THEME_IDS = ['indigo', 'cloud', 'teal', 'lavender', 'clay', 'glass'];
+const MODES = ['light', 'dark', 'system'];
 const PENDING_KINDS = ['wipe', 'faceOff'];
 const ITERATIONS = 310000;
 const enc = new TextEncoder();
@@ -44,13 +45,18 @@ export function setMetaField(field, value) {
   m[field] = value;
   set(K.meta, m);
 }
+// Thème de ce téléphone : { theme, mode } (mode : light, dark ou system)
 export function getTheme() {
-  const th = get(K.theme);
-  return THEME_IDS.includes(th) ? th : null;
+  let p = get(K.theme);
+  if (typeof p === 'string') p = p === 'dark' ? { theme: 'indigo', mode: 'dark' } : { theme: p, mode: 'light' }; // ancien format
+  return {
+    theme: p && THEME_IDS.includes(p.theme) ? p.theme : 'indigo',
+    mode: p && MODES.includes(p.mode) ? p.mode : 'system'
+  };
 }
-export function setTheme(th) {
+export function setTheme(pref) {
   try {
-    if (THEME_IDS.includes(th)) set(K.theme, th);
+    if (THEME_IDS.includes(pref.theme) && MODES.includes(pref.mode)) set(K.theme, { theme: pref.theme, mode: pref.mode });
   } catch (e) {
     // stockage plein : le thème ne sera simplement pas retenu
   }

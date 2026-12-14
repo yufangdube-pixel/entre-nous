@@ -6,7 +6,7 @@ import * as passkey from './passkey.js';
 import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const MIN_CODE = 6;
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
@@ -17,11 +17,14 @@ const COLORS = ['#3F5BD8', '#C4502A', '#1F7F73', '#7B45C9', '#A15C00', '#B83280'
 // On enregistre un identifiant ; le nom s'affiche en français ou en anglais selon l'interface (voir i18n.js).
 const TYPE_IDS = ['little', 'teen', 'ageslider', 'nonhuman', 'introject'];
 const ROLE_IDS = ['protector', 'traumaHolder', 'gatekeeper', 'healer', 'persecutor', 'caretaker', 'host', 'social', 'ish', 'sexual'];
+// 6 thèmes, chacun en clair et en sombre (couleurs complètes dans css/themes.css)
 const THEMES = [
-  { id: 'indigo', sw: ['#1F2A6B', '#2D3A8C', '#F1F2F7'], meta: '#1F2A6B' },
-  { id: 'cloud', sw: ['#F0EEE9', '#3D5A50', '#2B2A28'], meta: '#F0EEE9' },
-  { id: 'glass', sw: ['#DCE4FF', '#F3E1F3', '#4338CA'], meta: '#2A2F78' },
-  { id: 'dark', sw: ['#0F1220', '#23283D', '#9DB0FF'], meta: '#0B0D18' }
+  { id: 'indigo', name: 'Indigo', sw: { light: ['#1F2A6B', '#2D3A8C', '#F1F2F7'], dark: ['#0F1220', '#23283D', '#9DB0FF'] }, meta: { light: '#1F2A6B', dark: '#0B0D18' } },
+  { id: 'cloud', name: 'Cloud', sw: { light: ['#F0EEE9', '#3D5A50', '#2B2A28'], dark: ['#171614', '#2C2A26', '#A9C7B8'] }, meta: { light: '#F0EEE9', dark: '#12110F' } },
+  { id: 'teal', name: 'Teal', sw: { light: ['#0B4A50', '#0B6B6B', '#E1EEED'], dark: ['#06181B', '#133035', '#5ED1C9'] }, meta: { light: '#0B4A50', dark: '#041417' } },
+  { id: 'lavender', name: 'Lavender', sw: { light: ['#45367C', '#6447B0', '#EEE8F8'], dark: ['#141020', '#28203B', '#C4B2FF'] }, meta: { light: '#45367C', dark: '#100C1B' } },
+  { id: 'clay', name: 'Clay', sw: { light: ['#6A2D1A', '#A0482A', '#9CB8A6'], dark: ['#1A110D', '#2F211A', '#F0A07A'] }, meta: { light: '#6A2D1A', dark: '#130B08' } },
+  { id: 'glass', name: 'Glass', sw: { light: ['#DCE4FF', '#F3E1F3', '#4338CA'], dark: ['#151B3D', '#2B1739', '#A5B4FC'] }, meta: { light: '#2A2F78', dark: '#0E1233' } }
 ];
 // Crayons pour dessiner (couleurs franches, faciles à reconnaître pour un enfant)
 const PEN_COLORS = ['#1A1A1A', '#E5484D', '#F76B15', '#FFC53D', '#30A46C', '#0090FF', '#8E4EC6', '#E93D82', '#8D5A3B'];
@@ -324,7 +327,9 @@ const I = {
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   undo: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
   face: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>',
-  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
 };
 // Symboles d'avatar (icônes Feather, MIT, et Lucide, ISC)
 const SYM = {
@@ -707,7 +712,7 @@ function knowHTML() {
 function renderSimple() {
   const a = firstFront();
   const mine = ui.data.messages.filter((m) => m.to === a.id).slice(0, 3);
-  const bg = currentTheme() === 'dark' ? mixHex(a.color, '#0F1220', 0.8) : tint(a.color, 0.88);
+  const bg = currentMode() === 'dark' ? mixHex(a.color, '#0F1220', 0.8) : tint(a.color, 0.88);
   return `<section class="screen simple safe scroll" style="--simple-bg:${bg};--c:${safeColor(a.color)}" data-keep="simple">
     <div class="row gap">${avatar(a, 64)}<h1 class="h1 big">${esc(t('simpleHello'))} ${esc(a.name)}${esc(t('bang'))}</h1></div>
     <p class="bigq">${esc(t('simpleFeelQ'))}</p>
@@ -808,9 +813,14 @@ function sheetSettings() {
   const meta = store.getMeta() || {};
   const d = ui.drafts;
   const th = currentTheme();
+  const md = currentMode();
   const lo = ui.langOverride;
+  const pm = themePref.mode;
   return `<section class="box"><h3>${esc(t('theme'))}</h3>
-      <div class="themes">${THEMES.map((x) => { const n = x.id.charAt(0).toUpperCase() + x.id.slice(1); return `<button class="theme-opt" data-act="setTheme" data-th="${x.id}" aria-pressed="${th === x.id}"><span class="theme-sw">${x.sw.map((c) => `<span style="background:${c}"></span>`).join('')}</span><span class="theme-name">${esc(t('theme' + n))}</span><span class="theme-sub">${esc(t('theme' + n + 'Sub'))}</span></button>`; }).join('')}</div>
+      <div class="themes">${THEMES.map((x) => `<button class="theme-opt" data-act="setTheme" data-th="${x.id}" aria-pressed="${th === x.id}"><span class="theme-sw">${x.sw[md].map((c) => `<span style="background:${c}"></span>`).join('')}</span><span class="theme-name">${esc(t('theme' + x.name))}</span><span class="theme-sub">${esc(t('theme' + x.name + 'Sub'))}</span></button>`).join('')}</div>
+      <span class="label">${esc(t('modeLabel'))}</span>
+      <div class="seg wide" role="group" aria-label="${esc(t('modeLabel'))}"><button data-act="setMode" data-m="light" aria-pressed="${pm === 'light'}">${icon('sun', 16)} ${esc(t('modeLight'))}</button><button data-act="setMode" data-m="dark" aria-pressed="${pm === 'dark'}">${icon('moon', 16)} ${esc(t('modeDark'))}</button><button data-act="setMode" data-m="system" aria-pressed="${pm === 'system'}">${esc(t('modeSystem'))}</button></div>
+      <p class="muted small">${esc(t('modeSystemSub'))}</p>
     </section>
     <section class="box"><h3>${esc(t('uiLanguage'))}</h3>
       <div class="seg wide" role="group" aria-label="${esc(t('uiLanguage'))}"><button data-act="setUiLang" data-l="auto" aria-pressed="${!lo}">${esc(t('langAuto'))}</button><button data-act="setUiLang" data-l="fr" aria-pressed="${lo === 'fr'}">Français</button><button data-act="setUiLang" data-l="en" aria-pressed="${lo === 'en'}">English</button></div>
@@ -1682,7 +1692,8 @@ const ACTIONS = {
   lockNow: () => lockNow(),
   goWho: () => goWho(),
   setUiLang: (d) => { ui.langOverride = d.l === 'fr' || d.l === 'en' ? d.l : null; render(); },
-  setTheme: (d) => { applyTheme(d.th, true); render(); },
+  setTheme: (d) => { applyTheme({ theme: d.th, mode: themePref.mode }, true); render(); },
+  setMode: (d) => { applyTheme({ theme: themePref.theme, mode: d.m }, true); render(); },
   formSymbol: (d) => { ui.form.symbol = SYM[d.s] ? d.s : ''; ui.form.photo = ''; render(); },
   editEntry: (d) => openEditEntry(d.id),
   editMsg: (d) => openEditMsg(d.id),
@@ -1885,23 +1896,41 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { flush().catch(() => {}); });
 
 // ---------- thèmes ----------
+// Préférence : { theme, mode } — mode « system » suit le réglage clair/sombre du téléphone.
+let themePref = { theme: 'indigo', mode: 'system' };
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 function currentTheme() {
   const th = document.documentElement.dataset.theme;
   return THEMES.some((x) => x.id === th) ? th : 'indigo';
 }
-function applyTheme(id, save) {
-  const th = THEMES.find((x) => x.id === id) || THEMES[0];
+function currentMode() {
+  return document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(pref, save) {
+  const th = THEMES.find((x) => x.id === pref.theme) || THEMES[0];
+  const mode = ['light', 'dark', 'system'].includes(pref.mode) ? pref.mode : 'system';
+  themePref = { theme: th.id, mode };
+  const resolved = mode === 'system' ? (darkQuery && darkQuery.matches ? 'dark' : 'light') : mode;
   document.documentElement.dataset.theme = th.id;
+  document.documentElement.dataset.mode = resolved;
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', th.meta);
-  if (save) store.setTheme(th.id);
+  if (m) m.setAttribute('content', th.meta[resolved]);
+  if (save) store.setTheme(themePref);
+}
+// Le téléphone passe en mode sombre (ou clair) : on suit, si le mode est « Système ».
+if (darkQuery && darkQuery.addEventListener) {
+  darkQuery.addEventListener('change', () => {
+    if (themePref.mode === 'system') {
+      applyTheme(themePref, false);
+      render();
+    }
+  });
 }
 
 // ---------- démarrage ----------
 function boot() {
-  // Thème choisi sur ce téléphone ; sinon sombre si le téléphone est en mode sombre.
-  const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  applyTheme(store.getTheme() || (dark ? 'dark' : 'indigo'), false);
+  // Thème choisi sur ce téléphone (par défaut : Indigo, clair ou sombre selon le téléphone)
+  applyTheme(store.getTheme(), false);
   const meta = store.getMeta();
   const nav = (navigator.language || 'fr').toLowerCase();
   ui.baseLang = meta && meta.lang ? (meta.lang === 'en' ? 'en' : 'fr') : nav.startsWith('en') ? 'en' : 'fr';

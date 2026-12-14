@@ -2,88 +2,7 @@
 @font-face { font-family: 'Atkinson Hyperlegible'; src: url('../fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Atkinson Hyperlegible'; src: url('../fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
 
-/* ---------- Thèmes ---------- */
-/* Indigo : nuit apaisante (thème de départ) */
-:root, [data-theme="indigo"] {
-  --page: #E7E9F2; --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F1F2F7; --ring: #FFFFFF; --field-bg: #FFFFFF; --sheet-bg: #FFFFFF;
-  --ink: #1A2150; --muted: #5A6078; --line: #E3E6EF; --field-line: #D5DAE8; --placeholder: #6B7088;
-  --accent: #2D3A8C; --on-accent: #FFFFFF;
-  --night: #1F2A6B; --night-ink: #FFFFFF; --night-soft: #C9CEEA; --night-err: #FFB4A3;
-  --key: rgba(255, 255, 255, .10); --key-press: rgba(255, 255, 255, .22); --key-ok-bg: #FFFFFF; --key-ok-ink: #1F2A6B;
-  --friend-bg: #EEF1FF; --friend-line: #C9D2F5;
-  --warm-bg: #FFF8EC; --warm-line: #F2E2C2; --warm-ink: #6A4E00;
-  --hidden-bg: #F1EDF7; --hidden-line: #9C8BC4; --hidden-ink: #4A3B6B;
-  --badge-bg: #FFF4D6; --badge-ink: #6A4E00;
-  --help-bg: #FDE8E4; --help-ink: #8A1C0F;
-  --green-bg: #EAF6F3; --green-line: #CFE7E0; --green-ink: #17594F;
-  --rose-bg: #FDF1EE; --rose-line: #F6D5CD;
-  --blue-bg: #EEF1FF; --blue-line: #D5DBF7; --blue-ink: #2D3A8C;
-  --danger: #B42318; --danger-ink: #B42318; --danger-line: #F1B8B2;
-  --shadow: rgba(26, 33, 80, .28); --overlay: rgba(20, 24, 48, .45); --focus: #7D93FF;
-  --glass: none;
-  --paper: #FFFDF8;
-}
-/* Nuage : blanc doux inspiré de la couleur de l'année 2026, encre charbon, accent sauge */
-[data-theme="cloud"] {
-  --page: #E4E1DA; --bg: #F0EEE9; --surface: #FBFAF7; --surface-2: #E8E5DE; --ring: #FBFAF7; --field-bg: #FFFFFF; --sheet-bg: #FBFAF7;
-  --ink: #2B2A28; --muted: #5F5B53; --line: #DDD8CE; --field-line: #CBC5B8; --placeholder: #6E6A62;
-  --accent: #3D5A50; --on-accent: #FFFFFF;
-  --night: #F0EEE9; --night-ink: #2B2A28; --night-soft: #5F5B53; --night-err: #9B2C1A;
-  --key: rgba(43, 42, 40, .07); --key-press: rgba(43, 42, 40, .15); --key-ok-bg: #3D5A50; --key-ok-ink: #FFFFFF;
-  --friend-bg: #EAEFEA; --friend-line: #CBD8CF;
-  --warm-bg: #F5EDDF; --warm-line: #E4D4B6; --warm-ink: #5E4A12;
-  --hidden-bg: #EEEAF1; --hidden-line: #A59BB8; --hidden-ink: #4A3F5C;
-  --badge-bg: #F3E7C9; --badge-ink: #5E4A12;
-  --help-bg: #F5E0D8; --help-ink: #7E2A17;
-  --green-bg: #E3EDE7; --green-line: #C7D9CE; --green-ink: #24493D;
-  --rose-bg: #F6E6E0; --rose-line: #E9CDC2;
-  --blue-bg: #E6EAEE; --blue-line: #CDD5DE; --blue-ink: #34495E;
-  --danger: #A8321E; --danger-ink: #9B2C1A; --danger-line: #E5B9AE;
-  --shadow: rgba(43, 42, 40, .22); --overlay: rgba(30, 28, 24, .42); --focus: #3D5A50;
-  --glass: none;
-}
-/* Verre : surfaces translucides et floutées sur un fond pastel */
-[data-theme="glass"] {
-  --page: #D9DFF2; --bg: linear-gradient(165deg, #DCE4FF 0%, #F3E1F3 48%, #DDF1EA 100%);
-  --surface: rgba(255, 255, 255, .58); --surface-2: rgba(255, 255, 255, .62); --ring: #FFFFFF; --field-bg: rgba(255, 255, 255, .88); --sheet-bg: rgba(255, 255, 255, .86);
-  --ink: #1B1F3B; --muted: #4A5070; --line: rgba(255, 255, 255, .85); --field-line: rgba(27, 31, 59, .22); --placeholder: #5E6380;
-  --accent: #4338CA; --on-accent: #FFFFFF;
-  --night: linear-gradient(165deg, #2A2F78 0%, #50307A 52%, #1F5462 100%); --night-ink: #FFFFFF; --night-soft: #DCDAF5; --night-err: #FFD2C7;
-  --key: rgba(255, 255, 255, .14); --key-press: rgba(255, 255, 255, .26); --key-ok-bg: #FFFFFF; --key-ok-ink: #2A2F78;
-  --friend-bg: rgba(229, 233, 255, .75); --friend-line: rgba(255, 255, 255, .9);
-  --warm-bg: rgba(255, 244, 226, .78); --warm-line: rgba(255, 255, 255, .9); --warm-ink: #5E4600;
-  --hidden-bg: rgba(238, 231, 250, .8); --hidden-line: #9C8BC4; --hidden-ink: #46396A;
-  --badge-bg: #FFF0C8; --badge-ink: #5E4600;
-  --help-bg: rgba(255, 226, 219, .9); --help-ink: #8A1C0F;
-  --green-bg: rgba(226, 245, 238, .82); --green-line: rgba(255, 255, 255, .9); --green-ink: #17594F;
-  --rose-bg: rgba(255, 236, 231, .82); --rose-line: rgba(255, 255, 255, .9);
-  --blue-bg: rgba(229, 233, 255, .82); --blue-line: rgba(255, 255, 255, .9); --blue-ink: #3730A3;
-  --danger: #B42318; --danger-ink: #B42318; --danger-line: rgba(180, 35, 24, .35);
-  --shadow: rgba(40, 40, 100, .2); --overlay: rgba(25, 22, 60, .35); --focus: #4338CA;
-  --glass: blur(18px) saturate(160%);
-}
-/* Sombre : pour la nuit et les yeux sensibles */
-[data-theme="dark"] {
-  --page: #05060B; --bg: #0F1220; --surface: #181C2E; --surface-2: #23283D; --ring: #181C2E; --field-bg: #12162A; --sheet-bg: #181C2E;
-  --ink: #E8EAF6; --muted: #A7ADC8; --line: #2C3249; --field-line: #3A4160; --placeholder: #8A90AE;
-  --accent: #9DB0FF; --on-accent: #10142A;
-  --night: #0B0D18; --night-ink: #E8EAF6; --night-soft: #A7ADC8; --night-err: #FFB4A3;
-  --key: rgba(255, 255, 255, .07); --key-press: rgba(255, 255, 255, .14); --key-ok-bg: #9DB0FF; --key-ok-ink: #10142A;
-  --friend-bg: #1C2240; --friend-line: #2F3A6B;
-  --warm-bg: #282215; --warm-line: #4A3D22; --warm-ink: #F2D68A;
-  --hidden-bg: #231D33; --hidden-line: #6E5E99; --hidden-ink: #DCD2F2;
-  --badge-bg: #3B3014; --badge-ink: #F2D68A;
-  --help-bg: #3A1C18; --help-ink: #FFB4A3;
-  --green-bg: #132E28; --green-line: #23493F; --green-ink: #8FD9C2;
-  --rose-bg: #2E1B19; --rose-line: #4D2B26;
-  --blue-bg: #1C2240; --blue-line: #2F3A6B; --blue-ink: #B7C4FF;
-  --danger: #C2362A; --danger-ink: #FF8A80; --danger-line: #5C2622;
-  --shadow: rgba(0, 0, 0, .55); --overlay: rgba(0, 0, 0, .6); --focus: #9DB0FF;
-  --glass: none;
-  --paper: #ECE9E2;
-}
-html { color-scheme: light; }
-html[data-theme="dark"] { color-scheme: dark; }
+/* Les couleurs des thèmes sont dans css/themes.css (généré par outils/themes.mjs). */
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
@@ -357,6 +276,5 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .bigtext { font-size: 18px; line-height: 1.4; }
 
 /* ---------- Message bref ---------- */
-#toast { position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-16px); background: var(--ink); color: var(--sheet-bg); padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: 90vw; text-align: center; }
+#toast { position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-16px); background: var(--toast-bg); color: var(--toast-ink); padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-[data-theme="glass"] #toast { background: #1B1F3B; color: #FFFFFF; }

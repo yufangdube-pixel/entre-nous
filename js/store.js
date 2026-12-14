@@ -18,7 +18,9 @@ const K = {
 const THEME_IDS = ['indigo', 'cloud', 'teal', 'lavender', 'clay', 'glass'];
 const MODES = ['light', 'dark', 'system'];
 const PENDING_KINDS = ['wipe', 'faceOff'];
-const ITERATIONS = 310000;
+const ITERATIONS = 600000; // PBKDF2-SHA256 (recommandation actuelle de l'OWASP)
+const MAX_OUTBOX = 30; // mots des proches en attente
+const QUOTA = 5000000; // environ 5 Mo de texte permis par le navigateur
 const enc = new TextEncoder();
 
 function get(k) {
@@ -119,6 +121,13 @@ export async function unlock(pin) {
   if (v.v === 2) {
     const key = await codeUnwrap(pin, v);
     const data = await decryptJSON(key, v.data);
+    if ((v.code.iter || 0) < ITERATIONS) {
+      // ancien réglage (310 000 tours) : on réemballe tout de suite avec le réglage actuel, plus solide
+      const w = await codeWrap(pin, key);
+      const cur = get(K.vault);
+      cur.code = w;
+      set(K.vault, cur);
+    }
     return { key, data };
   }
   // Carnet de la version 1 (clé tirée directement du code) : on l'ouvre puis on le passe en version 2.
@@ -205,6 +214,7 @@ export async function addFriendNote(note) {
   if (!m || !m.pub || m.allowFriend === false) throw new Error('not-allowed');
   const sealed = await sealForOwner(m.pub, note);
   const out = get(K.outbox) || [];
+  if (out.length >= MAX_OUTBOX) throw new Error('outbox-full'); // personne ne peut remplir le téléphone de mots
   out.push(sealed);
   set(K.outbox, out);
 }
@@ -241,6 +251,16 @@ export function lockoutRemaining() {
 }
 export function resetFails() {
   localStorage.removeItem(K.fails);
+}
+
+// --- Espace utilisé par le carnet (en caractères, comme le compte le navigateur)
+export function usage() {
+  let used = 0;
+  Object.values(K).forEach((k) => {
+    const v = localStorage.getItem(k);
+    if (v) used += k.length + v.length;
+  });
+  return { used, quota: QUOTA, pct: Math.round((used / QUOTA) * 100) };
 }
 
 // --- Sauvegarde (reste chiffrée)

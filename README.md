@@ -34,9 +34,18 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 - Tout reste **sur le téléphone**. Aucun serveur, aucune requête vers l'extérieur, aucune statistique. La police de caractères est hébergée avec l'appli.
 - Les **photos d'avatar** sont recadrées et réencodées sur le téléphone (la position GPS et les autres métadonnées disparaissent), puis gardées dans le carnet chiffré.
 - Seul le **thème** est gardé en clair : il ne dit rien de personnel.
-- Le carnet est chiffré avec **AES-GCM 256 bits** par une clé aléatoire. Cette clé est rangée chiffrée par le code (6 chiffres ou plus, **PBKDF2-SHA256, 310 000 itérations**) et, si c'est activé, par Face ID / l'empreinte (passkey avec l'extension **WebAuthn PRF**, puis HKDF). Le code n'est jamais enregistré.
+- Le carnet est chiffré avec **AES-GCM 256 bits** par une clé aléatoire. Cette clé est rangée chiffrée par le code (**8 chiffres ou plus** pour un nouveau code, **PBKDF2-SHA256, 600 000 itérations** ; un ancien code de 6 chiffres ouvre encore le carnet, et l'appli propose de l'allonger) et, si c'est activé, par Face ID / l'empreinte (passkey avec l'extension **WebAuthn PRF**, puis HKDF). Le code n'est jamais enregistré.
 - **Face ID / empreinte :** l'appli ne voit jamais le visage ni l'empreinte, c'est le téléphone qui les vérifie. La passkey « Entre nous » est gardée dans le gestionnaire de mots de passe du téléphone (trousseau iCloud ou Google) et peut se synchroniser avec les autres appareils du même compte.
 - Les **mots des proches** sont chiffrés avec la clé publique du carnet (RSA-OAEP 2048 + AES-GCM). Le proche ne peut rien lire. Le mot n'apparaît qu'au déverrouillage.
+- **Brouillons :** si l'appli se verrouille pendant qu'on écrit ou dessine, le brouillon est gardé (chiffré). Au retour, une bannière propose « Reprendre » ou « Jeter », avec le nom de l'alter qui écrivait.
+- **Aperçu du multitâche :** le contenu est caché quand l'appli passe en arrière-plan.
+- **Traces et messages modifiés :** la version d'origine reste lisible (« Voir l'original »). Si un alter modifie l'espace d'un autre, une note le dit dans le fil.
+- **Après un verrouillage**, personne n'est coché dans « Qui est là ? » : chacun se choisit, pour éviter d'écrire sous le mauvais nom.
+- **Deux fenêtres ouvertes en même temps :** dès que l'une enregistre, l'autre se verrouille, pour ne rien écraser.
+- **Mots des proches :** 30 au maximum en attente, pour que personne ne remplisse le téléphone.
+- **Espace :** les dessins sont allégés, l'espace utilisé est affiché dans les Réglages, et une bannière avertit à partir de 70 %.
+- **Jamais dans une autre page :** l'appli refuse de s'afficher à l'intérieur d'un cadre (protection contre les faux boutons par-dessus).
+- **Mises à jour :** un bandeau « Nouvelle version prête » permet de l'appliquer tout de suite.
 - **Verrouillage automatique** après 5 minutes sans activité, ou après 1 minute dans une autre appli. Délai croissant après 5 codes faux (Face ID n'est pas touché par ce délai).
 
 ### Limites (à dire clairement aux testeurs)
@@ -44,7 +53,9 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 - **Code oublié = données perdues**, sauf si Face ID / l'empreinte est activé. Personne d'autre ne peut les récupérer. Exportez une sauvegarde (elle reste chiffrée).
 - **Face ID / empreinte :** toute personne qui connaît le code du téléphone, ou dont le visage ou l'empreinte y est enregistré, peut aussi ouvrir le carnet. Il faut un iPhone avec iOS 18.4 ou plus récent, ou un Android avec le gestionnaire de mots de passe de Google. Pour couper l'accès tout de suite, on peut supprimer la passkey « Entre nous » dans les réglages de mots de passe du téléphone.
 - L'appli ne peut pas empêcher quelqu'un d'effacer les données du site depuis les réglages du téléphone. Seules les **sauvegardes** protègent contre ça.
-- Un code court peut être deviné par quelqu'un qui copie les données avec des outils spécialisés. Plus le code est long, plus c'est sûr.
+- Un code court peut être deviné par quelqu'un qui copie les données (ou une sauvegarde) avec des outils spécialisés : c'est pourquoi un nouveau code doit avoir au moins 8 chiffres. Plus il est long, plus c'est sûr.
+- **iPhone :** Safari et l'icône de l'écran d'accueil ne partagent pas les données. Créez le carnet dans l'appli installée (l'icône), pas dans Safari. Supprimer l'icône efface aussi le carnet.
+- Le choix « Qui est là ? » est déclaré, pas vérifié : tous les alters peuvent lire tout le carnet. Il n'y a pas encore d'espace privé par alter.
 - **iPhone :** Safari peut effacer les données d'un site qu'on n'a pas ouvert depuis 7 jours. Installez l'appli sur l'écran d'accueil (Partager → Sur l'écran d'accueil) et faites des sauvegardes.
 - Changer de téléphone ou de navigateur : exportez une sauvegarde, puis restaurez-la sur le nouvel appareil.
 

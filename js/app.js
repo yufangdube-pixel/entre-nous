@@ -6,8 +6,9 @@ import * as passkey from './passkey.js';
 import { b64 } from './crypto.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.6.0';
-const MIN_CODE = 6;
+const VERSION = '1.7.0';
+const MIN_CODE = 6; // pour ouvrir : les anciens codes de 6 chiffres marchent encore
+const MIN_NEW_CODE = 8; // pour un nouveau code : 8 chiffres ou plus
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
 const HIDDEN_LOCK_MS = 60 * 1000; // ou après 1 min dans une autre appli
@@ -75,6 +76,10 @@ const ui = {
   editMsg: null,
   multiOpen: {},
   facePending: null,
+  shortCode: 0, // longueur du code utilisé s'il fait moins de 8 chiffres (bannière)
+  saveFailed: false, // l'enregistrement a échoué (espace plein)
+  draftLinked: false, // la feuille ouverte correspond au brouillon gardé
+  origShown: {}, // versions d'origine affichées
   showCode: false, // écran verrouillé : Face ID d'abord, le code seulement si on le demande ou si Face ID échoue
   canFace: false, // le téléphone a Face ID / Touch ID / empreinte (vérifié au démarrage)
   setupFace: null, // installation : passkey créée avant le code { id, prf, salt }
@@ -410,8 +415,11 @@ function langSwitch(dark) {
   const L = ui.baseLang;
   return `<div class="seg ${dark ? 'dark' : ''}" role="group" aria-label="${esc(t('langAria'))}"><button data-act="baseLang" data-l="fr" aria-pressed="${L === 'fr'}">FR</button><button data-act="baseLang" data-l="en" aria-pressed="${L === 'en'}">EN</button></div>`;
 }
+function minPin() {
+  return ui.screen === 'setup' ? MIN_NEW_CODE : MIN_CODE;
+}
 function dots() {
-  const n = Math.max(MIN_CODE, ui.pin.length);
+  const n = Math.max(minPin(), ui.pin.length);
   let s = '';
   for (let i = 0; i < n; i++) s += `<span class="dot ${i < ui.pin.length ? 'on' : ''}"></span>`;
   return `<div class="dots" aria-hidden="true">${s}</div>`;
@@ -607,6 +615,13 @@ function renderApp() {
   </section>`;
 }
 
+// Texte avant modification : toujours consultable, pour que personne ne réécrive l'histoire d'un autre.
+function origHTML(x) {
+  if (!x.orig) return '';
+  const open = ui.origShown[x.id];
+  return `<button class="linkbtn small" data-act="toggleOrig" data-id="${esc(x.id)}" aria-expanded="${!!open}">${esc(open ? t('hideOrig') : t('seeOrig'))}</button>${open ? `<p class="quote small"><b>${esc(t('origLabel'))}${esc(t('sep'))}</b>${esc(x.orig.text || '…')}</p>` : ''}`;
+}
+
 // Accueil doux pour la personne au front : pas de question, pas d'obligation.
 function greetHTML() {
   const notes = ui.front.map(alter).filter((a) => a && a.welcome);
@@ -616,7 +631,7 @@ function greetHTML() {
 
 function feedHTML() {
   const items = ui.data.feed;
-  return `${greetHTML()}${pendingHTML()}<h2 class="h2 mt">${esc(t('feedTitle'))}</h2><p class="muted small">${esc(t('feedSub'))}</p>
+  return `${greetHTML()}${pendingHTML()}${draftHTML()}${shortCodeHTML()}${storageBannerHTML()}<h2 class="h2 mt">${esc(t('feedTitle'))}</h2><p class="muted small">${esc(t('feedSub'))}</p>
     ${items.length ? `<div class="list">${items.map(feedItem).join('')}</div>` : `<p class="empty">${esc(t('feedEmpty'))}</p>`}`;
 }
 
@@ -655,7 +670,7 @@ function feedItem(e) {
   if (e.type === 'trace' && e.unsure && !claimer) unsure = t('unsureBadge');
   const body = hidden
     ? `<button class="hidden-box" data-act="reveal" data-id="${esc(e.id)}">${icon('eye', 20)}<span><b>${esc(t('difficult'))}</b> · ${esc(t('tapToRead'))}</span></button>`
-    : `${e.text ? `<p class="text">${esc(e.text)}</p>` : ''}${e.paths && e.paths.length ? drawing(e) : ''}`;
+    : `${e.text ? `<p class="text">${esc(e.text)}</p>` : ''}${origHTML(e)}${e.paths && e.paths.length ? drawing(e) : ''}`;
   return `<article class="${cls}">
     <div class="cardhead">${head}<div class="grow minw"><div class="ctitle">${esc(title)}</div><div class="csub">${esc(sub)}</div></div>${md ? `<span class="mood" style="--c:${md.color}">${esc(t('moods')[md.id])}</span>` : ''}</div>
     ${body}${extra}
@@ -675,7 +690,7 @@ function messagesHTML() {
       const forMe = m.to !== 'all' && ui.front.includes(m.to);
       return `<article class="card">
         <div class="cardhead">${avatar(fa, 36)}<div class="grow minw"><div class="ctitle">${esc(from.length ? namesOf(from) : t('someone'))} <span class="muted normal">→ ${esc(m.to === 'all' ? t('everyone') : to ? to.name : '?')}</span></div><div class="csub">${esc(fmt(m.ts) + (m.edited ? ' · ' + t('editedLabel') : ''))}</div></div>${forMe ? `<span class="badge blue">${esc(t('forYou'))}</span>` : ''}</div>
-        ${hidden ? `<button class="hidden-box" data-act="reveal" data-id="${esc(m.id)}">${icon('eye', 20)}<span><b>${esc(t('difficult'))}</b> · ${esc(t('tapToRead'))}</span></button>` : `<p class="text">${esc(m.text)}</p>`}
+        ${hidden ? `<button class="hidden-box" data-act="reveal" data-id="${esc(m.id)}">${icon('eye', 20)}<span><b>${esc(t('difficult'))}</b> · ${esc(t('tapToRead'))}</span></button>` : `<p class="text">${esc(m.text)}</p>${origHTML(m)}`}
         <div class="row between gap"><div class="seen"><span>${esc(m.seenBy.length ? t('seenBy') : t('notSeen'))}</span>${m.seenBy.map((id) => avatar(alter(id), 22)).join('')}</div>${!hidden && isMine(from) ? `<button class="linkbtn small" data-act="editMsg" data-id="${esc(m.id)}">${icon('pen', 16)}<span>${esc(t('edit'))}</span></button>` : ''}</div>
       </article>`;
     }).join('')}</div>` : `<p class="empty">${esc(t('msgEmpty'))}</p>`}`;
@@ -718,6 +733,7 @@ function renderSimple() {
     <p class="bigq">${esc(t('simpleFeelQ'))}</p>
     <div class="grid2 tight">${MOODS.map((m) => { const l = t('moods')[m.id]; return `<button class="moodbig" data-act="simpleMood" data-m="${m.id}" aria-pressed="${ui.simpleSavedMood === m.id}"><span class="dotc big" style="--c:${m.color}"></span>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</button>`; }).join('')}</div>
     ${ui.simpleSavedMood ? `<p class="noted" role="status">${esc(t('simpleNoted'))}</p>` : ''}
+    ${ui.data.draft && ui.data.draft.kind === 'draw' && !ui.draftLinked ? `<button class="btn huge colored" data-act="resumeDraft">${icon('pen', 26)}<span>${esc(t('draftResumeDraw'))}</span></button>` : ''}
     <button class="btn huge colored" data-act="openTrace">${icon('pen', 26)}<span>${esc(t('simpleDraw'))}</span></button>
     <section class="box white"><span class="label big">${esc(t('simpleRead'))}</span>${mine.length ? mine.map((m) => `<p class="bigtext"><b>${esc(m.from && m.from.length ? namesOf(m.from) : t('someone'))}</b>${esc(t('sep'))}${esc(m.text)}</p>`).join('') : `<p class="muted">${esc(t('noMessages'))}</p>`}</section>
     <button class="btn huge helpbig" data-act="openHelp">${icon('buoy', 24)}<span>${esc(t('help'))}</span></button>
@@ -837,6 +853,7 @@ function sheetSettings() {
     <section class="box"><h3>${esc(t('exportBackup'))}</h3><p class="muted small">${esc(t('exportSub'))}</p>
       <button class="btn secondary" data-act="exportBackup" data-enable="idle">${icon('download', 18)}<span>${esc(t('exportBackup'))}</span></button>
     </section>
+    ${storageBoxHTML()}
     ${trashHTML()}
     ${wipeBoxHTML()}
     <section class="box"><h3>${esc(t('about'))}</h3><p class="muted small">${esc(t('aboutBody', { v: VERSION }))}</p><p class="muted small">© DIYu</p></section>`;
@@ -894,7 +911,7 @@ function canDo(rule) {
   const d = (k) => (ui.drafts[k] || '').trim();
   switch (rule) {
     case 'pinok':
-      return ui.pin.length >= MIN_CODE && !ui.busy && !(ui.screen === 'lock' && store.lockoutRemaining() > 0);
+      return ui.pin.length >= minPin() && !ui.busy && !(ui.screen === 'lock' && store.lockoutRemaining() > 0);
     case 'idle': return !ui.busy; // pas de sauvegarde pendant un changement de code
     case 'fName': return !!d('fName');
     case 'friendText': return !!d('friendText') && !!d('friendName') && !ui.busy;
@@ -906,7 +923,7 @@ function canDo(rule) {
     case 'guardWipe': return d('cWipe').length >= MIN_CODE && !ui.busy;
     case 'code': {
       const n1 = d('cNew');
-      return d('cOld').length >= MIN_CODE && n1.length >= MIN_CODE && /^\d+$/.test(n1) && n1 === d('cNew2') && !ui.busy;
+      return d('cOld').length >= MIN_CODE && n1.length >= MIN_NEW_CODE && /^\d+$/.test(n1) && n1 === d('cNew2') && !ui.busy;
     }
     default: return true;
   }
@@ -927,7 +944,10 @@ function doSave() {
   const key = ui.key;
   const data = ui.data;
   if (!key || !data) return saving;
-  saving = saving.then(() => store.saveVault(key, data)).catch(() => showToast(t('saveError')));
+  saving = saving
+    .then(() => store.saveVault(key, data))
+    .then(() => { if (ui.saveFailed) { ui.saveFailed = false; render(); } })
+    .catch(() => { ui.saveFailed = true; showToast(t('saveError')); render(); });
   return saving;
 }
 async function flush() {
@@ -970,7 +990,7 @@ function onKey(k) {
 }
 
 function submitPin() {
-  if (ui.pin.length < MIN_CODE) return;
+  if (ui.pin.length < minPin()) return;
   if (ui.screen === 'lock') return tryUnlock();
   if (ui.screen !== 'setup') return;
   if (ui.setupStep === 'code') {
@@ -1018,6 +1038,7 @@ async function tryUnlock() {
   let opened;
   try {
     opened = await store.unlock(pin);
+    ui.shortCode = pin.length < MIN_NEW_CODE ? pin.length : 0; // code court : on propose de l'allonger
   } catch (e) {
     store.registerFail();
     ui.busy = false;
@@ -1118,9 +1139,34 @@ function sysText(e) {
     case 'cancel': return t('sysCancel');
     case 'removed': return t('sysRemoved', v);
     case 'restored': return t('sysRestored', v);
+    case 'spaceEdited': return t('sysSpaceEdited', v);
     default: return '';
   }
 }
+// Brouillon gardé (chiffré) quand l'appli s'est verrouillée pendant l'écriture
+function draftHTML() {
+  const d = ui.data && ui.data.draft;
+  if (!d || ui.draftLinked) return '';
+  const who = d.by && d.by.length ? namesOf(d.by) : t('someone');
+  return `<section class="box warm draftbox" role="status"><p><b>${esc(t('draftKept', { who, when: fmt(d.ts) }))}</b></p>
+    <div class="row gap"><button class="btn primary grow" data-act="resumeDraft">${esc(t('draftResume'))}</button><button class="btn secondary" data-act="discardDraft">${esc(t('draftDiscard'))}</button></div></section>`;
+}
+function shortCodeHTML() {
+  if (!ui.shortCode) return '';
+  return `<section class="box warm" role="status"><p class="small">${esc(t('shortCode', { n: ui.shortCode }))}</p><button class="btn secondary" data-act="openSettings">${esc(t('changeCode'))}</button></section>`;
+}
+function storageBannerHTML() {
+  const u = store.usage();
+  if (!ui.saveFailed && u.pct < 70) return '';
+  return `<section class="box rose" role="alert"><p><b>${esc(ui.saveFailed ? t('storageFull') : t('storageWarn'))}</b></p><button class="btn secondary" data-act="exportBackup" data-enable="idle">${icon('download', 18)}<span>${esc(t('exportBackup'))}</span></button></section>`;
+}
+function storageBoxHTML() {
+  const u = store.usage();
+  const mb = (u.used / 1e6).toLocaleString(lang() === 'fr' ? 'fr-CA' : 'en-CA', { maximumFractionDigits: 2 });
+  return `<section class="box"><h3>${esc(t('storageTitle'))}</h3><div class="meter" role="img" aria-label="${u.pct} %"><span style="width:${Math.min(100, u.pct)}%"></span></div>
+    <p class="small">${esc(t('storageUsed', { mb, pct: u.pct }))}</p>${u.pct >= 70 ? `<p class="small"><b>${esc(t('storageWarn'))}</b></p>` : ''}</section>`;
+}
+
 function pendingHTML() {
   const p = store.getPending();
   if (!p) return '';
@@ -1207,8 +1253,22 @@ function goTab(tab) {
   render();
 }
 
-async function lockNow() {
-  try { await flush(); } catch (e) { /* déjà signalé */ }
+// skipSave : une autre fenêtre a enregistré ; on verrouille sans écraser son travail.
+async function lockNow(skipSave) {
+  if (skipSave === true) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  } else {
+    captureDraft();
+    try { await flush(); } catch (e) { /* déjà signalé */ }
+  }
+  // Après un verrouillage, personne n'est coché dans « Qui est là ? » : chacun se choisit.
+  ui.front = [];
+  ui.pickFront = [];
+  ui.pickUnknown = false;
+  ui.shortCode = 0;
+  ui.draftLinked = false;
+  ui.origShown = {};
   ui.showCode = false;
   faceAuto = false; // après « Verrouiller », pas de Face ID automatique tout de suite
   if ($toast) $toast.classList.remove('show');
@@ -1234,6 +1294,12 @@ async function lockNow() {
 }
 
 function closeSheet() {
+  // On annule l'écriture : le brouillon gardé pour cette feuille n'a plus de raison d'être.
+  if (ui.draftLinked && ui.data && ui.data.draft && ['trace', 'draw', 'message'].includes(ui.sheet)) {
+    delete ui.data.draft;
+    persist();
+  }
+  ui.draftLinked = false;
   cur = null;
   ui.sheet = null;
   ui.editId = null;
@@ -1244,6 +1310,52 @@ function closeSheet() {
 }
 
 // ---------- actions ----------
+// Garde le texte (ou le dessin) en cours, chiffré, si l'appli se verrouille ou passe en arrière-plan.
+function captureDraft() {
+  if (!ui.data) return;
+  const s = ui.sheet;
+  const text = (ui.drafts.trace || '').trim();
+  if ((s === 'trace' || s === 'draw') && (text || ui.draftPaths.length || ui.draftMood)) {
+    ui.data.draft = { kind: s, ts: Date.now(), by: ui.front.slice(), text: ui.drafts.trace || '', mood: ui.draftMood, unsure: !!ui.draftUnsure, difficult: !!ui.draftDifficult, paths: ui.draftPaths.map((p) => ({ d: p.d, c: p.c })), ph: ui.padH, editEntry: ui.editEntry || null };
+  } else if (s === 'message' && (ui.drafts.msg || '').trim()) {
+    ui.data.draft = { kind: 'message', ts: Date.now(), by: ui.front.slice(), text: ui.drafts.msg || '', to: ui.msgTo, difficult: !!ui.msgDifficult, editMsg: ui.editMsg || null };
+  } else {
+    return; // rien en cours : on ne touche pas à un brouillon déjà gardé
+  }
+  ui.draftLinked = true;
+  persist();
+}
+function resumeDraft() {
+  const d = ui.data && ui.data.draft;
+  if (!d) return;
+  if (d.kind === 'message') {
+    ui.editMsg = d.editMsg && ui.data.messages.some((m) => m.id === d.editMsg) ? d.editMsg : null;
+    ui.drafts.msg = String(d.text || '');
+    ui.msgTo = d.to === 'all' || liveAlter(d.to) ? d.to : 'all';
+    ui.msgDifficult = !!d.difficult;
+    ui.sheet = 'message';
+  } else {
+    ui.editEntry = d.editEntry && ui.data.feed.some((x) => x.id === d.editEntry) ? d.editEntry : null;
+    ui.drafts.trace = String(d.text || '');
+    ui.draftMood = d.mood || null;
+    ui.draftUnsure = !!d.unsure;
+    ui.draftDifficult = !!d.difficult;
+    ui.draftPaths = strokes(d.paths, '#1A2150');
+    ui.padH = padH(d.ph);
+    ui.penColor = null;
+    cur = null;
+    ui.sheet = d.kind === 'draw' ? 'draw' : 'trace';
+  }
+  ui.draftLinked = true;
+  render();
+}
+function discardDraft() {
+  if (ui.data) delete ui.data.draft;
+  ui.draftLinked = false;
+  persist();
+  render();
+}
+
 function openTrace() {
   ui.drafts.trace = '';
   ui.draftMood = null;
@@ -1252,6 +1364,7 @@ function openTrace() {
   ui.draftPaths = [];
   ui.penColor = null;
   ui.editEntry = null;
+  ui.draftLinked = false;
   cur = null;
   // En mode simple : une page juste pour dessiner, plus grande, sans champ texte.
   ui.sheet = isSimple() ? 'draw' : 'trace';
@@ -1280,11 +1393,14 @@ function saveTrace() {
   const fields = { mood: ui.draftMood, text: (ui.drafts.trace || '').trim(), unsure: ui.draftUnsure, difficult: ui.draftDifficult, paths: ui.draftPaths.map((p) => (p.w ? { d: p.d, c: p.c, w: p.w } : { d: p.d, c: p.c })), ph: ui.padH || PAD_H_TRACE };
   const old = ui.editEntry ? ui.data.feed.find((x) => x.id === ui.editEntry) : null;
   if (old) {
+    if (!old.orig && (old.text || '') !== fields.text) old.orig = { text: old.text || '', ts: old.ts }; // la première version reste lisible
     Object.assign(old, fields, { edited: Date.now() });
   } else {
     ui.data.feed.unshift(Object.assign({ id: uid(), type: 'trace', ts: Date.now(), authors: ui.front.slice(), claimedBy: null }, fields));
     if (isSimple()) ui.simpleSavedMood = ui.simpleSavedMood || 'drawing';
   }
+  if (ui.draftLinked && ui.data.draft) delete ui.data.draft;
+  ui.draftLinked = false;
   ui.drafts.trace = '';
   ui.draftPaths = [];
   ui.editEntry = null;
@@ -1295,6 +1411,7 @@ function saveTrace() {
   showToast(t('saved'));
 }
 function openMessage() {
+  ui.draftLinked = false;
   ui.msgTo = 'all';
   ui.msgDifficult = false;
   ui.drafts.msg = '';
@@ -1318,10 +1435,13 @@ function sendMsg() {
   const old = ui.editMsg ? ui.data.messages.find((x) => x.id === ui.editMsg) : null;
   if (old) {
     // Le texte a changé : les autres ne l'ont pas encore vu.
+    if (!old.orig && old.text !== text) old.orig = { text: old.text || '', ts: old.ts }; // la première version reste lisible
     Object.assign(old, { to: ui.msgTo, text, difficult: ui.msgDifficult, edited: Date.now(), seenBy: ui.front.slice() });
   } else {
     ui.data.messages.unshift({ id: uid(), ts: Date.now(), from: ui.front.slice(), to: ui.msgTo, text, seenBy: ui.front.slice(), difficult: ui.msgDifficult });
   }
+  if (ui.draftLinked && ui.data.draft) delete ui.data.draft;
+  ui.draftLinked = false;
   ui.drafts.msg = '';
   ui.editMsg = null;
   ui.sheet = null;
@@ -1396,6 +1516,7 @@ function saveAlter() {
   };
   if (editing) {
     Object.assign(editing, fields);
+    if (!ui.front.includes(editing.id)) addSys('spaceEdited', { name: editing.name }); // quelqu'un d'autre a modifié cet espace
     // Si cet alter est au front, l'interface prend tout de suite sa langue.
     if (ui.front.includes(editing.id)) ui.langOverride = null;
     ui.editId = null;
@@ -1449,6 +1570,7 @@ async function changeCode() {
     ui.key = await store.changeCode(ui.drafts.cOld.trim(), ui.drafts.cNew.trim(), ui.key);
     ['cOld', 'cNew', 'cNew2'].forEach((k) => { delete ui.drafts[k]; });
     addSys('code');
+    ui.shortCode = 0;
     persist();
     showToast(t('codeChanged'));
   } catch (e) {
@@ -1654,7 +1776,7 @@ async function sendFriend() {
     ui.drafts = {};
     ui.screen = 'friendSent';
   } catch (e) {
-    showToast(t('saveError'));
+    showToast(e && e.message === 'outbox-full' ? t('friendFull') : t('saveError'));
   }
   ui.busy = false;
   render();
@@ -1711,6 +1833,10 @@ const ACTIONS = {
   saveAlter: () => saveAlter(),
   deleteAlter: (d) => askConfirm(t('deleteSpaceConfirm', { name: (alter(d.id) || {}).name || '' }), () => deleteAlter(d.id)),
   restoreAlter: (d) => restoreAlter(d.id),
+  resumeDraft: () => resumeDraft(),
+  discardDraft: () => discardDraft(),
+  toggleOrig: (d) => { ui.origShown[d.id] = !ui.origShown[d.id]; render(); },
+  applyUpdate: () => { flush().catch(() => {}).finally(() => location.reload()); },
   unlockFace: () => unlockFace(),
   enableFace: () => enableFace(),
   confirmFace: () => confirmFace(),
@@ -1854,7 +1980,7 @@ document.addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
   try { pad.setPointerCapture(ev.pointerId); } catch (e) { /* facultatif */ }
   const [x, y] = padPoint(pad, ev);
-  cur = { d: 'M' + x + ' ' + y + ' l0.5 0', c: currentPen() };
+  cur = { d: 'M' + x + ' ' + y + ' l0.5 0', c: currentPen(), lx: x, ly: y };
   updatePad();
 });
 document.addEventListener('pointermove', (ev) => {
@@ -1862,7 +1988,10 @@ document.addEventListener('pointermove', (ev) => {
   const pad = document.getElementById('pad');
   if (!pad) { cur = null; return; }
   const [x, y] = padPoint(pad, ev);
+  if (Math.abs(x - cur.lx) < 2 && Math.abs(y - cur.ly) < 2) return; // point trop proche : inutile, on économise de l'espace
   cur.d += ' L' + x + ' ' + y;
+  cur.lx = x;
+  cur.ly = y;
   updatePad();
 });
 function endStroke() {
@@ -1885,8 +2014,13 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     hiddenAt = Date.now();
+    if (ui.key) document.body.classList.add('veiled'); // l'aperçu du multitâche ne montre pas le carnet
+    captureDraft();
     flush().catch(() => {});
-  } else if (ui.key && hiddenAt && Date.now() - hiddenAt > HIDDEN_LOCK_MS) {
+    return;
+  }
+  document.body.classList.remove('veiled');
+  if (ui.key && hiddenAt && Date.now() - hiddenAt > HIDDEN_LOCK_MS) {
     lockNow().then(() => { faceAuto = true; autoFace(); });
   } else if (!ui.key && ui.screen === 'lock') {
     faceAuto = true; // retour dans l'appli : Face ID se relance tout seul
@@ -1894,6 +2028,20 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pagehide', () => { flush().catch(() => {}); });
+
+// ---------- 7. deux fenêtres ouvertes : celle qui n'a pas enregistré se verrouille ----------
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== 'entreNous.vault' && ev.key !== null) return;
+  if (ui.key) {
+    lockNow(true).then(() => showToast(t('otherWindow')));
+  } else if (ui.screen === 'lock') {
+    if (!store.hasVault()) {
+      ui.screen = 'setup';
+      ui.setupStep = 'welcome';
+    }
+    render();
+  }
+});
 
 // ---------- thèmes ----------
 // Préférence : { theme, mode } — mode « system » suit le réglage clair/sombre du téléphone.
@@ -1927,10 +2075,24 @@ if (darkQuery && darkQuery.addEventListener) {
   });
 }
 
+function showUpdateBar() {
+  if (document.getElementById('updbar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'updbar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span>${esc(t('updateReady'))}</span><button data-act="applyUpdate">${esc(t('updateNow'))}</button>`;
+  document.body.appendChild(bar);
+}
+
 // ---------- démarrage ----------
 function boot() {
   // Thème choisi sur ce téléphone (par défaut : Indigo, clair ou sombre selon le téléphone)
   applyTheme(store.getTheme(), false);
+  // 13. Jamais à l'intérieur d'une autre page (protection contre les faux boutons par-dessus l'appli)
+  if (window.top !== window.self) {
+    $app.innerHTML = `<section class="screen night center safe"><p class="tagline">${esc(t('framed'))}</p></section>`;
+    return;
+  }
   const meta = store.getMeta();
   const nav = (navigator.language || 'fr').toLowerCase();
   ui.baseLang = meta && meta.lang ? (meta.lang === 'en' ? 'en' : 'fr') : nav.startsWith('en') ? 'en' : 'fr';
@@ -1957,6 +2119,9 @@ function boot() {
   // Face ID se lance tout seul à l'ouverture
   setTimeout(autoFace, 250);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // 12. Une nouvelle version est prête : on le dit, et un toucher l'applique.
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) showUpdateBar(); });
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }

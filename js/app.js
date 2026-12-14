@@ -2,9 +2,10 @@
 // © DIYu. Tout reste sur le téléphone, chiffré avec le code du système.
 import { T } from './i18n.js';
 import * as store from './store.js';
+import * as passkey from './passkey.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const MIN_CODE = 6;
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
@@ -26,6 +27,9 @@ const PEN_COLORS = ['#1A1A1A', '#E5484D', '#F76B15', '#FFC53D', '#30A46C', '#009
 const PAD_W = 320;
 const PAD_H_TRACE = 220; // zone de dessin du fil
 const PAD_H_DRAW = 300; // page de dessin du mode simple (plus grande)
+const DAY = 24 * 60 * 60 * 1000;
+const PROTECT_DELAY = DAY; // effacer tout ou arrêter Face ID : 24 h pour que n'importe quel alter puisse annuler
+const TRASH_DAYS = 30; // un espace retiré reste récupérable 30 jours
 const MOODS = [
   { id: 'calm', color: '#2B7A9B' },
   { id: 'joy', color: '#C08A00' },
@@ -66,6 +70,7 @@ const ui = {
   editEntry: null,
   editMsg: null,
   multiOpen: {},
+  facePending: null,
   msgTo: 'all',
   msgDifficult: false,
   claimFor: null,
@@ -115,9 +120,14 @@ function mixHex(hex, target, amt) {
 }
 
 function alters() {
-  return ui.data ? ui.data.alters : [];
+  return ui.data ? ui.data.alters.filter((a) => !a.removed) : [];
 }
+// alter(id) : n'importe quel espace, même retiré (pour afficher les noms dans le fil)
 function alter(id) {
+  return (ui.data ? ui.data.alters : []).find((a) => a.id === id) || null;
+}
+// liveAlter(id) : seulement les espaces actifs (choix au front, destinataires…)
+function liveAlter(id) {
   return alters().find((a) => a.id === id) || null;
 }
 function namesOf(ids) {
@@ -263,6 +273,7 @@ function nextColor() {
 }
 function migrate(d) {
   d.alters = Array.isArray(d.alters) ? d.alters : [];
+  d.alters = d.alters.filter((a) => !a.removed || Date.now() - a.removed < TRASH_DAYS * DAY); // corbeille vidée après 30 jours
   d.feed = Array.isArray(d.feed) ? d.feed : [];
   d.messages = Array.isArray(d.messages) ? d.messages : [];
   d.settings = d.settings || {};
@@ -306,7 +317,9 @@ const I = {
   sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
-  undo: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'
+  undo: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  face: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
 };
 // Symboles d'avatar (icônes Feather, MIT, et Lucide, ISC)
 const SYM = {
@@ -416,6 +429,7 @@ function renderLock() {
     ${LOGO}
     <h1 class="brand">Entre nous</h1>
     <p class="tagline">${esc(t('tagline'))}</p>
+    ${store.passkeyIds().length ? `<button class="btn light big facebtn" data-act="unlockFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 24)}<span>${esc(t('faceBtn'))}</span></button>` : ''}
     ${dots()}
     <p class="pinmsg ${ui.err ? 'err' : ''}" role="status">${esc(msg)}</p>
     ${keypad(ui.busy || wait > 0)}
@@ -575,13 +589,16 @@ function greetHTML() {
 
 function feedHTML() {
   const items = ui.data.feed;
-  return `${greetHTML()}<h2 class="h2 mt">${esc(t('feedTitle'))}</h2><p class="muted small">${esc(t('feedSub'))}</p>
+  return `${greetHTML()}${pendingHTML()}<h2 class="h2 mt">${esc(t('feedTitle'))}</h2><p class="muted small">${esc(t('feedSub'))}</p>
     ${items.length ? `<div class="list">${items.map(feedItem).join('')}</div>` : `<p class="empty">${esc(t('feedEmpty'))}</p>`}`;
 }
 
 function feedItem(e) {
   const authors = e.authors || [];
   const time = fmt(e.ts);
+  if (e.type === 'system') {
+    return `<div class="arrival sys">${icon('shield', 18)}<span class="grow minw"><b>${esc(authors.length ? namesOf(authors) : t('someone'))}</b> ${esc(sysText(e))}</span><span class="time">${esc(time)}</span></div>`;
+  }
   if (e.type === 'arrival') {
     return `<div class="arrival">${avatars(authors, 24)}<span class="grow minw"><b>${esc(authors.length ? namesOf(authors) : t('unknownFront'))}</b>${authors.length > 1 ? ' (' + esc(t('blend')) + ')' : ''} · ${esc(t('arrivalLabel'))}</span><span class="time">${esc(time)}</span></div>`;
   }
@@ -777,6 +794,7 @@ function sheetSettings() {
       <div class="seg wide" role="group" aria-label="${esc(t('uiLanguage'))}"><button data-act="setUiLang" data-l="auto" aria-pressed="${!lo}">${esc(t('langAuto'))}</button><button data-act="setUiLang" data-l="fr" aria-pressed="${lo === 'fr'}">Français</button><button data-act="setUiLang" data-l="en" aria-pressed="${lo === 'en'}">English</button></div>
       <p class="muted small">${esc(t('langAutoSub'))}</p>
     </section>
+    ${faceBoxHTML()}
     <label class="check big"><input type="checkbox" data-meta="allowFriend" ${meta.allowFriend !== false ? 'checked' : ''}><span><b>${esc(t('allowFriend'))}</b><br><span class="muted small">${esc(t('allowFriendSub'))}</span></span></label>
     <section class="box"><h3>${esc(t('changeCode'))}</h3>
       <label class="field"><span>${esc(t('currentCode'))}</span><input type="password" inputmode="numeric" autocomplete="off" maxlength="${MAX_CODE}" data-draft="cOld" value="${esc(d.cOld || '')}"></label>
@@ -786,10 +804,49 @@ function sheetSettings() {
     </section>
     <section class="box"><h3>${esc(t('exportBackup'))}</h3><p class="muted small">${esc(t('exportSub'))}</p>
       <button class="btn secondary" data-act="exportBackup" data-enable="idle">${icon('download', 18)}<span>${esc(t('exportBackup'))}</span></button>
-      <label class="btn secondary filebtn">${icon('upload', 18)}<span>${esc(t('importBackup'))}</span><input type="file" accept=".json,application/json" data-file="import" class="sr"></label>
     </section>
-    <button class="btn danger" data-act="wipe">${esc(t('wipe'))}</button>
+    ${trashHTML()}
+    ${wipeBoxHTML()}
     <section class="box"><h3>${esc(t('about'))}</h3><p class="muted small">${esc(t('aboutBody', { v: VERSION }))}</p><p class="muted small">© DIYu</p></section>`;
+}
+
+// Face ID ou empreinte : activer, terminer l'activation, ou arrêter (24 h plus tard)
+function faceBoxHTML() {
+  const d = ui.drafts;
+  const on = store.passkeyIds().length > 0;
+  const p = store.getPending();
+  let body;
+  if (ui.facePending) {
+    body = `<p class="small"><b>${esc(t('faceStep2'))}</b></p><button class="btn primary" data-act="confirmFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 20)}<span>${esc(t('faceConfirm'))}</span></button>`;
+  } else if (on && p && p.kind === 'faceOff') {
+    body = `<p class="small"><b>${esc(t('pendingFaceOff', { d: whenText(p.at) }))}</b></p><button class="btn secondary" data-act="cancelPending">${esc(t('cancelPlanned'))}</button>`;
+  } else if (on) {
+    body = `<p class="small"><b>${icon('check', 16, 2.5)} ${esc(t('faceIsOn'))}</b></p>
+      <details class="guard" data-multi-box="guardFace" ${ui.multiOpen.guardFace ? 'open' : ''}><summary>${esc(t('faceOff'))}</summary>
+        <p class="muted small">${esc(t('faceOffWhy'))}</p>
+        <label class="field"><span>${esc(t('currentCode'))}</span><input type="password" inputmode="numeric" autocomplete="off" maxlength="${MAX_CODE}" data-draft="cFace" value="${esc(d.cFace || '')}"></label>
+        <button class="btn danger-outline" data-act="planFaceOff" data-enable="guardFace">${esc(t('faceOffPlan'))}</button></details>`;
+  } else {
+    body = `<p class="muted small">${esc(t('faceWarn'))}</p><button class="btn primary" data-act="enableFace" ${ui.busy ? 'disabled' : ''}>${icon('face', 20)}<span>${esc(t('faceEnable'))}</span></button>`;
+  }
+  return `<section class="box"><h3>${esc(t('faceTitle'))}</h3><p class="small">${esc(t('faceWhy'))}</p>${body}</section>`;
+}
+// Espaces retirés : récupérables pendant 30 jours
+function trashHTML() {
+  const gone = ui.data ? ui.data.alters.filter((a) => a.removed) : [];
+  if (!gone.length) return '';
+  return `<section class="box"><h3>${esc(t('trashTitle'))}</h3><p class="muted small">${esc(t('trashSub'))}</p>
+    ${gone.map((a) => `<div class="row gap">${avatar(a, 36)}<span class="grow minw"><b>${esc(a.name)}</b><br><span class="muted small">${esc(t('trashUntil', { d: whenText(a.removed + TRASH_DAYS * DAY) }))}</span></span><button class="btn secondary sm" data-act="restoreAlter" data-id="${esc(a.id)}">${esc(t('restoreSpace'))}</button></div>`).join('')}</section>`;
+}
+// Tout effacer : demande le code, puis se fait 24 h plus tard (n'importe quel alter peut annuler)
+function wipeBoxHTML() {
+  const p = store.getPending();
+  if (p && p.kind === 'wipe') {
+    return `<section class="box rose"><h3>${esc(t('wipe'))}</h3><p class="small"><b>${esc(t('pendingWipe', { d: whenText(p.at) }))}</b></p><button class="btn secondary" data-act="cancelPending">${esc(t('cancelPlanned'))}</button></section>`;
+  }
+  return `<section class="box"><h3>${esc(t('wipe'))}</h3><p class="muted small">${esc(t('wipeWhy'))}</p>
+    <label class="field"><span>${esc(t('currentCode'))}</span><input type="password" inputmode="numeric" autocomplete="off" maxlength="${MAX_CODE}" data-draft="cWipe" value="${esc(ui.drafts.cWipe || '')}"></label>
+    <button class="btn danger" data-act="planWipe" data-enable="guardWipe">${esc(t('wipePlan'))}</button></section>`;
 }
 
 function renderConfirm() {
@@ -813,6 +870,8 @@ function canDo(rule) {
     case 'msg': return !!d('msg');
     case 'answer': return !!d('answer');
     case 'thanks': return !!ui.thanksTo && !!d('thanks');
+    case 'guardFace': return d('cFace').length >= MIN_CODE && !ui.busy;
+    case 'guardWipe': return d('cWipe').length >= MIN_CODE && !ui.busy;
     case 'code': {
       const n1 = d('cNew');
       return d('cOld').length >= MIN_CODE && n1.length >= MIN_CODE && /^\d+$/.test(n1) && n1 === d('cNew2') && !ui.busy;
@@ -923,26 +982,9 @@ async function tryUnlock() {
   ui.busy = true;
   render();
   const pin = ui.pin;
+  let opened;
   try {
-    const { key, data } = await store.unlock(pin);
-    migrate(data);
-    const notes = await store.readOutbox(data.priv);
-    if (notes.length) {
-      notes.forEach((n) => {
-        data.feed.push({ id: uid(), type: 'friend', ts: Number(n.ts) || Date.now(), friendName: String(n.name || '').slice(0, 40), text: String(n.text || '').slice(0, 2000), claimedBy: null });
-      });
-      data.feed.sort((a, b) => b.ts - a.ts);
-      await store.saveVault(key, data);
-      store.clearOutbox();
-    }
-    store.resetFails();
-    ui.key = key;
-    ui.data = data;
-    ui.pin = '';
-    ui.busy = false;
-    ui.err = '';
-    lastActivity = Date.now();
-    goWho();
+    opened = await store.unlock(pin);
   } catch (e) {
     store.registerFail();
     ui.busy = false;
@@ -950,7 +992,94 @@ async function tryUnlock() {
     ui.err = store.lockoutRemaining() > 0 ? 'tooMany' : 'wrongCode';
     render();
     if (ui.err === 'tooMany') startCountdown();
+    return;
   }
+  await enterApp(opened.key, opened.data);
+}
+
+// Face ID ou empreinte : aucun code à retenir. La pause après des codes ratés ne s'applique pas ici.
+async function unlockFace() {
+  if (ui.busy) return;
+  ui.err = '';
+  let res;
+  try {
+    // appelé tout de suite après le toucher (le téléphone l'exige)
+    const asked = passkey.open(store.prfSalt(), store.passkeyIds());
+    ui.busy = true;
+    render();
+    res = await asked;
+    const opened = await store.unlockWithPasskey(res.id, res.prf);
+    await enterApp(opened.key, opened.data);
+  } catch (e) {
+    ui.busy = false;
+    ui.err = e && e.name === 'NotAllowedError' ? '' : 'faceFail';
+    render();
+  }
+}
+
+async function enterApp(key, data) {
+  migrate(data);
+  const notes = await store.readOutbox(data.priv);
+  if (notes.length) {
+    notes.forEach((n) => {
+      data.feed.push({ id: uid(), type: 'friend', ts: Number(n.ts) || Date.now(), friendName: String(n.name || '').slice(0, 40), text: String(n.text || '').slice(0, 2000), claimedBy: null });
+    });
+    data.feed.sort((a, b) => b.ts - a.ts);
+    await store.saveVault(key, data);
+    store.clearOutbox();
+  }
+  store.resetFails();
+  ui.key = key;
+  ui.data = data;
+  ui.pin = '';
+  ui.busy = false;
+  ui.err = '';
+  ui.facePending = null;
+  lastActivity = Date.now();
+  if (runDuePending()) return;
+  goWho();
+}
+
+// Exécute une action prévue dont les 24 h sont passées. Renvoie true si le carnet a été effacé.
+function runDuePending() {
+  const p = store.getPending();
+  if (!p || Date.now() < p.at) return false;
+  store.clearPending();
+  if (p.kind === 'faceOff') {
+    store.removePasskeys();
+    return false;
+  }
+  wipeAll();
+  return true;
+}
+
+// Note discrète dans le fil : qui a fait quoi (changement de code, Face ID, effacement prévu…)
+function addSys(kind, extra) {
+  if (!ui.data) return;
+  ui.data.feed.unshift(Object.assign({ id: uid(), type: 'system', ts: Date.now(), kind, authors: ui.front.slice() }, extra || {}));
+}
+function whenText(ts) {
+  const loc = lang() === 'fr' ? 'fr-CA' : 'en-CA';
+  return new Date(ts).toLocaleString(loc, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+}
+function sysText(e) {
+  const v = { name: e.name || '?', d: e.at ? whenText(e.at) : '' };
+  switch (e.kind) {
+    case 'code': return t('sysCode');
+    case 'faceOn': return t('sysFaceOn');
+    case 'faceOff': return t('sysFaceOff', v);
+    case 'wipe': return t('sysWipe', v);
+    case 'cancel': return t('sysCancel');
+    case 'removed': return t('sysRemoved', v);
+    case 'restored': return t('sysRestored', v);
+    default: return '';
+  }
+}
+function pendingHTML() {
+  const p = store.getPending();
+  if (!p) return '';
+  const txt = p.kind === 'wipe' ? t('pendingWipe', { d: whenText(p.at) }) : t('pendingFaceOff', { d: whenText(p.at) });
+  return `<section class="box rose pending" role="status"><p><b>${esc(txt)}</b></p><p class="small">${esc(t('pendingAnyone'))}</p><button class="btn secondary" data-act="cancelPending">${esc(t('cancelPlanned'))}</button></section>`;
 }
 
 async function finishSetup(useDemo) {
@@ -990,7 +1119,7 @@ async function finishSetup(useDemo) {
 // ---------- navigation ----------
 function goWho() {
   ui.screen = 'who';
-  ui.pickFront = ui.front.filter((id) => alter(id));
+  ui.pickFront = ui.front.filter((id) => liveAlter(id));
   ui.pickUnknown = ui.frontUnknown;
   ui.sheet = null;
   render();
@@ -1004,7 +1133,7 @@ function markSeen() {
 }
 
 function confirmWho() {
-  const front = ui.pickUnknown ? [] : ui.pickFront.filter((id) => alter(id));
+  const front = ui.pickUnknown ? [] : ui.pickFront.filter((id) => liveAlter(id));
   if (!front.length && !ui.pickUnknown) return;
   ui.front = front;
   ui.frontUnknown = ui.pickUnknown;
@@ -1128,7 +1257,7 @@ function openEditMsg(id) {
   const m = ui.data.messages.find((x) => x.id === id);
   if (!m || !isMine(m.from)) return;
   ui.editMsg = m.id;
-  ui.msgTo = m.to === 'all' || alter(m.to) ? m.to : 'all';
+  ui.msgTo = m.to === 'all' || liveAlter(m.to) ? m.to : 'all';
   ui.msgDifficult = !!m.difficult;
   ui.drafts.msg = m.text || '';
   ui.sheet = 'message';
@@ -1154,7 +1283,7 @@ function sendMsg() {
 }
 function claim(alterId) {
   const e = ui.data.feed.find((x) => x.id === ui.claimFor);
-  if (e && alter(alterId)) e.claimedBy = alterId;
+  if (e && liveAlter(alterId)) e.claimedBy = alterId;
   ui.claimFor = null;
   ui.sheet = null;
   persist();
@@ -1242,7 +1371,10 @@ function saveAlter() {
   showToast(t('saved'));
 }
 function deleteAlter(id) {
-  ui.data.alters = ui.data.alters.filter((a) => a.id !== id);
+  const a = alter(id);
+  if (!a) return;
+  a.removed = Date.now(); // va dans la corbeille (30 jours), ses traces restent dans le fil
+  addSys('removed', { name: a.name });
   ui.front = ui.front.filter((x) => x !== id);
   ui.pickFront = ui.pickFront.filter((x) => x !== id);
   ui.sheet = null;
@@ -1250,14 +1382,25 @@ function deleteAlter(id) {
   persist();
   render();
 }
+function restoreAlter(id) {
+  const a = alter(id);
+  if (!a || !a.removed) return;
+  delete a.removed;
+  addSys('restored', { name: a.name });
+  persist();
+  render();
+  showToast(t('saved'));
+}
 async function changeCode() {
   if (!canDo('code')) return;
   ui.busy = true;
   render();
   try {
     await flush();
-    ui.key = await store.changeCode(ui.drafts.cOld.trim(), ui.drafts.cNew.trim(), ui.data);
+    ui.key = await store.changeCode(ui.drafts.cOld.trim(), ui.drafts.cNew.trim(), ui.key);
     ['cOld', 'cNew', 'cNew2'].forEach((k) => { delete ui.drafts[k]; });
+    addSys('code');
+    persist();
     showToast(t('codeChanged'));
   } catch (e) {
     showToast(t('wrongCode'));
@@ -1265,6 +1408,98 @@ async function changeCode() {
   ui.busy = false;
   render();
 }
+// ---------- Face ID / empreinte ----------
+function faceError(e) {
+  const n = e && e.name;
+  const m = e && e.message;
+  if (n === 'NotAllowedError' || n === 'AbortError') return t('faceCancelled');
+  if (n === 'InvalidStateError') return t('faceExists');
+  if (m === 'no-prf' || m === 'no-webauthn' || n === 'NotSupportedError' || n === 'SecurityError') return t('faceNoSupport');
+  return t('faceFail');
+}
+async function enableFace() {
+  if (ui.busy || !ui.key) return;
+  let res;
+  try {
+    const asked = passkey.create(store.prfSalt(), store.passkeyIds(), 'Entre nous'); // tout de suite après le toucher
+    ui.busy = true;
+    render();
+    res = await asked;
+  } catch (e) {
+    ui.busy = false;
+    render();
+    showToast(faceError(e));
+    return;
+  }
+  if (!res.prf) {
+    // Ce téléphone donne le secret seulement à la première ouverture : une dernière confirmation.
+    ui.busy = false;
+    ui.facePending = { id: res.id };
+    render();
+    return;
+  }
+  await finishFace(res.id, res.prf);
+}
+async function confirmFace() {
+  if (ui.busy || !ui.facePending) return;
+  try {
+    const asked = passkey.open(store.prfSalt(), [ui.facePending.id]);
+    ui.busy = true;
+    render();
+    const res = await asked;
+    await finishFace(res.id, res.prf);
+  } catch (e) {
+    ui.busy = false;
+    render();
+    showToast(faceError(e));
+  }
+}
+async function finishFace(id, prf) {
+  try {
+    await flush();
+    await store.addPasskey(ui.key, id, prf);
+    ui.facePending = null;
+    addSys('faceOn');
+    persist();
+    showToast(t('faceDone'));
+  } catch (e) {
+    showToast(t('faceFail'));
+  }
+  ui.busy = false;
+  render();
+}
+
+// ---------- actions protégées : code + 24 h ----------
+async function planProtected(kind, draftKey) {
+  const pin = (ui.drafts[draftKey] || '').trim();
+  ui.busy = true;
+  render();
+  try {
+    await store.checkCode(pin);
+  } catch (e) {
+    ui.busy = false;
+    render();
+    showToast(t('wrongCode'));
+    return;
+  }
+  const at = Date.now() + PROTECT_DELAY;
+  store.setPending(kind, at);
+  addSys(kind === 'wipe' ? 'wipe' : 'faceOff', { at });
+  delete ui.drafts[draftKey];
+  ui.busy = false;
+  persist();
+  render();
+  showToast(t('planned'));
+}
+function cancelPending() {
+  if (!store.getPending()) return;
+  store.clearPending();
+  addSys('cancel');
+  persist();
+  render();
+  showToast(t('pendingCancelled'));
+}
+
 async function exportBackup() {
   if (ui.busy) return;
   try { await flush(); } catch (e) { /* ignoré */ }
@@ -1375,7 +1610,14 @@ const ACTIONS = {
   editAlter: (d) => openAlterForm(d.id),
   saveAlter: () => saveAlter(),
   deleteAlter: (d) => askConfirm(t('deleteSpaceConfirm', { name: (alter(d.id) || {}).name || '' }), () => deleteAlter(d.id)),
-  openSettings: () => { ui.sheet = 'settings'; render(); },
+  restoreAlter: (d) => restoreAlter(d.id),
+  unlockFace: () => unlockFace(),
+  enableFace: () => enableFace(),
+  confirmFace: () => confirmFace(),
+  planFaceOff: () => askConfirm(t('faceOffConfirm'), () => planProtected('faceOff', 'cFace')),
+  planWipe: () => askConfirm(t('wipeConfirm'), () => planProtected('wipe', 'cWipe')),
+  cancelPending: () => cancelPending(),
+  openSettings: () => { ui.multiOpen.guardFace = false; ui.sheet = 'settings'; render(); },
   closeSheet: () => closeSheet(),
   mood: (d) => { ui.draftMood = ui.draftMood === d.m ? null : d.m; render(); },
   clearDrawing: () => { ui.draftPaths = []; cur = null; updatePad(true); updateEnables(); },
@@ -1390,7 +1632,6 @@ const ACTIONS = {
   goFull: () => { ui.fullMode = true; render(); },
   changeCode: () => changeCode(),
   exportBackup: () => exportBackup(),
-  wipe: () => askConfirm(t('wipeConfirm'), () => wipeAll()),
   confirmYes: () => { const f = ui.confirm && ui.confirm.yes; ui.confirm = null; render(); if (f) f(); },
   confirmNo: () => { ui.confirm = null; render(); }
 };
@@ -1575,6 +1816,12 @@ function boot() {
   if (!(window.crypto && crypto.subtle)) {
     ui.screen = 'fatal';
     return render();
+  }
+  if (store.hasVault() && store.getPending() && Date.now() >= store.getPending().at) {
+    const p = store.getPending();
+    store.clearPending();
+    if (p.kind === 'wipe') store.wipe();
+    else store.removePasskeys();
   }
   if (store.hasVault()) {
     ui.screen = 'lock';

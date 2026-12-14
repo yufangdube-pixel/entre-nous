@@ -1,15 +1,24 @@
 // Entre nous — stockage local (localStorage), toujours chiffré.
+//
+// Version 2 du carnet : les données sont chiffrées avec une clé du carnet (aléatoire, AES-GCM 256).
+// Cette clé est elle-même rangée deux fois, chiffrée :
+//   - avec le code (PBKDF2-SHA256) ;
+//   - avec Face ID ou l'empreinte, si c'est activé (passkey + extension PRF, puis HKDF).
+// Changer le code ne touche donc pas à Face ID, et inversement.
 import { deriveKey, encryptJSON, decryptJSON, makeKeyPair, sealForOwner, openSealed, b64, unb64 } from './crypto.js';
 
 const K = {
-  meta: 'entreNous.meta',     // en clair : clé publique, langue, réglage « mots des proches »
-  vault: 'entreNous.vault',   // chiffré : tout le carnet
-  outbox: 'entreNous.outbox', // chiffré pour le carnet : mots des proches en attente
-  fails: 'entreNous.fails',   // essais de code ratés (anti-devinette)
-  theme: 'entreNous.theme'    // en clair : thème d'affichage de ce téléphone (aucune donnée personnelle)
+  meta: 'entreNous.meta',       // en clair : clé publique, langue, réglage « mots des proches »
+  vault: 'entreNous.vault',     // chiffré : tout le carnet
+  outbox: 'entreNous.outbox',   // chiffré pour le carnet : mots des proches en attente
+  fails: 'entreNous.fails',     // essais de code ratés (anti-devinette)
+  theme: 'entreNous.theme',     // en clair : thème d'affichage de ce téléphone (aucune donnée personnelle)
+  pending: 'entreNous.pending'  // en clair : action prévue dans 24 h (effacement, arrêt de Face ID)
 };
 const THEME_IDS = ['indigo', 'cloud', 'glass', 'dark'];
+const PENDING_KINDS = ['wipe', 'faceOff'];
 const ITERATIONS = 310000;
+const enc = new TextEncoder();
 
 function get(k) {
   try {
@@ -47,18 +56,47 @@ export function setTheme(th) {
   }
 }
 
-async function writeVault(pin, data) {
+// ---------- clé du carnet ----------
+function newVaultKey() {
+  return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+}
+async function wrapKey(kek, key) {
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+  return encryptJSON(kek, b64(raw));
+}
+async function unwrapKey(kek, box) {
+  const raw = unb64(await decryptJSON(kek, box)); // échoue si le code ou la passkey ne correspond pas
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+}
+async function codeWrap(pin, key) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await deriveKey(pin, salt, ITERATIONS);
-  const box = await encryptJSON(key, data);
-  set(K.vault, { salt: b64(salt), iter: ITERATIONS, iv: box.iv, ct: box.ct });
-  return key;
+  const kek = await deriveKey(pin, salt, ITERATIONS);
+  const box = await wrapKey(kek, key);
+  return { salt: b64(salt), iter: ITERATIONS, iv: box.iv, ct: box.ct };
+}
+async function codeUnwrap(pin, v) {
+  const kek = await deriveKey(pin, unb64(v.code.salt), v.code.iter);
+  return unwrapKey(kek, v.code);
+}
+async function prfKek(prf) {
+  const base = await crypto.subtle.importKey('raw', prf, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('entre-nous/cle-du-carnet/v1') },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
 }
 
 export async function createVault(pin, data, opts) {
   const kp = await makeKeyPair();
   data.priv = kp.priv;
-  const key = await writeVault(pin, data);
+  const key = await newVaultKey();
+  const vault = { v: 2, prfSalt: b64(crypto.getRandomValues(new Uint8Array(32))), pk: [] };
+  vault.code = await codeWrap(pin, key);
+  vault.data = await encryptJSON(key, data);
+  set(K.vault, vault);
   set(K.meta, { app: 'entre-nous', v: 1, pub: kp.pub, allowFriend: true, lang: opts && opts.lang === 'en' ? 'en' : 'fr' });
   return key;
 }
@@ -66,20 +104,87 @@ export async function createVault(pin, data, opts) {
 export async function unlock(pin) {
   const v = get(K.vault);
   if (!v) throw new Error('no-vault');
-  const key = await deriveKey(pin, unb64(v.salt), v.iter);
-  const data = await decryptJSON(key, v); // échoue si le code est faux
+  if (v.v === 2) {
+    const key = await codeUnwrap(pin, v);
+    const data = await decryptJSON(key, v.data);
+    return { key, data };
+  }
+  // Carnet de la version 1 (clé tirée directement du code) : on l'ouvre puis on le passe en version 2.
+  const old = await deriveKey(pin, unb64(v.salt), v.iter);
+  const data = await decryptJSON(old, v); // échoue si le code est faux
+  const key = await newVaultKey();
+  const nv = { v: 2, prfSalt: b64(crypto.getRandomValues(new Uint8Array(32))), pk: [] };
+  nv.code = await codeWrap(pin, key);
+  nv.data = await encryptJSON(key, data);
+  set(K.vault, nv);
   return { key, data };
 }
 
-export async function saveVault(key, data) {
+// Vérifie le code sans rien changer (pour les actions protégées).
+export async function checkCode(pin) {
   const v = get(K.vault);
-  const box = await encryptJSON(key, data);
-  set(K.vault, { salt: v.salt, iter: v.iter, iv: box.iv, ct: box.ct });
+  if (!v || v.v !== 2) throw new Error('no-vault');
+  await codeUnwrap(pin, v);
+  return true;
 }
 
-export async function changeCode(oldPin, newPin, data) {
-  await unlock(oldPin); // vérifie l'ancien code
-  return writeVault(newPin, data);
+export async function saveVault(key, data) {
+  const box = await encryptJSON(key, data);
+  const v = get(K.vault); // relu après le chiffrement : on ne perd pas un changement fait entre-temps
+  v.data = box;
+  set(K.vault, v);
+}
+
+export async function changeCode(oldPin, newPin, key) {
+  const v0 = get(K.vault);
+  await codeUnwrap(oldPin, v0); // vérifie l'ancien code
+  const w = await codeWrap(newPin, key);
+  const v = get(K.vault);
+  v.code = w; // Face ID reste valide : il garde sa propre copie de la clé
+  set(K.vault, v);
+  return key;
+}
+
+// ---------- Face ID / empreinte ----------
+export function passkeyIds() {
+  const v = get(K.vault);
+  return v && v.v === 2 && Array.isArray(v.pk) ? v.pk.map((p) => p.id) : [];
+}
+export function prfSalt() {
+  const v = get(K.vault);
+  return v && v.prfSalt ? v.prfSalt : '';
+}
+export async function addPasskey(key, id, prf) {
+  const box = await wrapKey(await prfKek(prf), key);
+  const v = get(K.vault);
+  v.pk = (v.pk || []).filter((p) => p.id !== id).concat([{ id, iv: box.iv, ct: box.ct, created: Date.now() }]);
+  set(K.vault, v);
+}
+export async function unlockWithPasskey(id, prf) {
+  const v = get(K.vault);
+  const p = v && v.v === 2 && (v.pk || []).find((x) => x.id === id);
+  if (!p) throw new Error('unknown-passkey');
+  const key = await unwrapKey(await prfKek(prf), p);
+  const data = await decryptJSON(key, v.data);
+  return { key, data };
+}
+export function removePasskeys() {
+  const v = get(K.vault);
+  if (!v || v.v !== 2) return;
+  v.pk = [];
+  set(K.vault, v);
+}
+
+// ---------- Actions prévues dans 24 h (n'importe quel alter peut les annuler) ----------
+export function getPending() {
+  const p = get(K.pending);
+  return p && PENDING_KINDS.includes(p.kind) && Number(p.at) > 0 ? p : null;
+}
+export function setPending(kind, at) {
+  if (PENDING_KINDS.includes(kind)) set(K.pending, { kind, at, created: Date.now() });
+}
+export function clearPending() {
+  localStorage.removeItem(K.pending);
 }
 
 // --- Mots des proches : écrits sans le code, lisibles seulement après déverrouillage
@@ -107,7 +212,7 @@ export function clearOutbox() {
   localStorage.removeItem(K.outbox);
 }
 
-// --- Essais ratés : délai croissant après 5 erreurs
+// --- Essais de code ratés : délai croissant après 5 erreurs (ne bloque pas Face ID)
 export function registerFail() {
   const f = get(K.fails) || { count: 0, until: 0 };
   f.count += 1;
@@ -131,13 +236,17 @@ export function exportAll() {
   return { format: 'entre-nous-backup', v: 1, exported: Date.now(), meta: get(K.meta), vault: get(K.vault), outbox: get(K.outbox) || [] };
 }
 export function isBackup(o) {
-  return !!(o && o.format === 'entre-nous-backup' && o.meta && o.meta.pub && o.vault && o.vault.salt && o.vault.iv && o.vault.ct && o.vault.iter);
+  if (!(o && o.format === 'entre-nous-backup' && o.meta && o.meta.pub && o.vault)) return false;
+  const v = o.vault;
+  if (v.v === 2) return !!(v.data && v.data.iv && v.data.ct && v.code && v.code.salt && v.code.iv && v.code.ct && v.code.iter);
+  return !!(v.salt && v.iv && v.ct && v.iter);
 }
 export function importAll(o) {
   set(K.meta, o.meta);
   set(K.vault, o.vault);
   set(K.outbox, Array.isArray(o.outbox) ? o.outbox : []);
   localStorage.removeItem(K.fails);
+  localStorage.removeItem(K.pending);
 }
 export function wipe() {
   Object.values(K).forEach((k) => localStorage.removeItem(k));

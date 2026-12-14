@@ -17,6 +17,13 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 - **Langue par alter :** l'interface passe au français ou à l'anglais selon qui est au front, et change tout de suite quand on choisit la langue dans l'inscription. On peut aussi forcer une langue dans les Réglages.
 - **Mode simple** pour les alters enfants : gros boutons, humeur, et une page juste pour dessiner (grande zone, crayons de couleur, « Annuler le trait », sans champ texte).
 - **Mot d'un proche :** depuis l'écran verrouillé, un proche écrit ce qu'il veut dire à la personne, sans pouvoir lire le carnet. Son prénom est obligatoire, pour que le système sache qui a écrit.
+- **Face ID ou empreinte :** tous les alters partagent le même corps, donc le téléphone reconnaît le visage ou le doigt peu importe qui est au front. Personne n'a de code à retenir ; le code reste en secours. À activer dans les Réglages.
+- **Protections contre les blocages volontaires :**
+  - des codes faux tapés exprès déclenchent une pause de sécurité, mais Face ID / l'empreinte ouvre quand même ;
+  - changer le code ne coupe pas Face ID, et une note dans le fil dit qui l'a changé ;
+  - « Effacer toutes les données » et « Désactiver Face ID » demandent le code et se font **24 h plus tard** ; n'importe quel alter peut annuler (bannière en haut du fil) ;
+  - un espace retiré va dans une **corbeille 30 jours**, récupérable dans les Réglages ;
+  - on ne peut plus remplacer le carnet par une sauvegarde depuis l'intérieur de l'appli : la restauration se fait depuis l'écran d'accueil, après l'effacement.
 - **4 thèmes** (Réglages, icône d'engrenage en haut) : Indigo, Nuage (blanc doux), Verre (transparences) et Sombre. Le mode sombre du téléphone est suivi par défaut.
 - **Contenu sensible** voilé jusqu'à ce qu'on choisisse de le lire.
 - **Aide :** exercice d'ancrage et ligne 9-8-8.
@@ -27,13 +34,16 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 - Tout reste **sur le téléphone**. Aucun serveur, aucune requête vers l'extérieur, aucune statistique. La police de caractères est hébergée avec l'appli.
 - Les **photos d'avatar** sont recadrées et réencodées sur le téléphone (la position GPS et les autres métadonnées disparaissent), puis gardées dans le carnet chiffré.
 - Seul le **thème** est gardé en clair : il ne dit rien de personnel.
-- Le carnet est chiffré avec **AES-GCM 256 bits**. La clé vient du code (6 chiffres ou plus) par **PBKDF2-SHA256, 310 000 itérations**. Le code n'est jamais enregistré.
+- Le carnet est chiffré avec **AES-GCM 256 bits** par une clé aléatoire. Cette clé est rangée chiffrée par le code (6 chiffres ou plus, **PBKDF2-SHA256, 310 000 itérations**) et, si c'est activé, par Face ID / l'empreinte (passkey avec l'extension **WebAuthn PRF**, puis HKDF). Le code n'est jamais enregistré.
+- **Face ID / empreinte :** l'appli ne voit jamais le visage ni l'empreinte, c'est le téléphone qui les vérifie. La passkey « Entre nous » est gardée dans le gestionnaire de mots de passe du téléphone (trousseau iCloud ou Google) et peut se synchroniser avec les autres appareils du même compte.
 - Les **mots des proches** sont chiffrés avec la clé publique du carnet (RSA-OAEP 2048 + AES-GCM). Le proche ne peut rien lire. Le mot n'apparaît qu'au déverrouillage.
-- **Verrouillage automatique** après 5 minutes sans activité, ou après 1 minute dans une autre appli. Délai croissant après 5 codes faux.
+- **Verrouillage automatique** après 5 minutes sans activité, ou après 1 minute dans une autre appli. Délai croissant après 5 codes faux (Face ID n'est pas touché par ce délai).
 
 ### Limites (à dire clairement aux testeurs)
 
-- **Code oublié = données perdues.** Personne ne peut les récupérer. Exportez une sauvegarde (elle reste chiffrée).
+- **Code oublié = données perdues**, sauf si Face ID / l'empreinte est activé. Personne d'autre ne peut les récupérer. Exportez une sauvegarde (elle reste chiffrée).
+- **Face ID / empreinte :** toute personne qui connaît le code du téléphone, ou dont le visage ou l'empreinte y est enregistré, peut aussi ouvrir le carnet. Il faut un iPhone avec iOS 18.4 ou plus récent, ou un Android avec le gestionnaire de mots de passe de Google. Pour couper l'accès tout de suite, on peut supprimer la passkey « Entre nous » dans les réglages de mots de passe du téléphone.
+- L'appli ne peut pas empêcher quelqu'un d'effacer les données du site depuis les réglages du téléphone. Seules les **sauvegardes** protègent contre ça.
 - Un code court peut être deviné par quelqu'un qui copie les données avec des outils spécialisés. Plus le code est long, plus c'est sûr.
 - **iPhone :** Safari peut effacer les données d'un site qu'on n'a pas ouvert depuis 7 jours. Installez l'appli sur l'écran d'accueil (Partager → Sur l'écran d'accueil) et faites des sauvegardes.
 - Changer de téléphone ou de navigateur : exportez une sauvegarde, puis restaurez-la sur le nouvel appareil.
@@ -51,7 +61,8 @@ css/styles.css        styles
 js/app.js             écrans, actions, verrouillage automatique
 js/theme.js           applique le thème avant l'affichage
 js/i18n.js            textes français et anglais
-js/store.js           stockage local chiffré, sauvegarde, mots des proches
+js/store.js           stockage local chiffré, sauvegarde, mots des proches, actions prévues
+js/passkey.js         ouvrir avec Face ID ou l'empreinte (WebAuthn PRF)
 js/crypto.js          chiffrement (Web Crypto)
 js/demo.js            données d'exemple (fictives)
 sw.js                 fonctionnement hors ligne

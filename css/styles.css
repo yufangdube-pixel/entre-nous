@@ -176,6 +176,13 @@ a { color: inherit; text-decoration: none; }
 .btn.danger-outline { background: var(--surface); color: var(--danger-ink); border: 1.5px solid var(--danger-line); }
 .btn.wide { width: 100%; margin-top: 18px; }
 .btn.sm { min-height: 44px; padding: 0 14px; font-size: 15px; border-radius: 12px; flex-shrink: 0; }
+.facebtn { margin-top: 22px; width: 100%; max-width: 320px; flex-shrink: 0; }
+details.guard > summary { cursor: pointer; color: var(--danger-ink); font-weight: 700; min-height: 44px; display: flex; align-items: center; list-style: none; }
+details.guard > summary::-webkit-details-marker { display: none; }
+details.guard[open] { display: flex; flex-direction: column; gap: 10px; }
+.arrival.sys { color: var(--muted); }
+.arrival.sys svg { flex-shrink: 0; color: var(--accent); }
+.pending { gap: 8px; }
 .linkbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; font-weight: 700; color: var(--accent); }
 .linkbtn.light { color: var(--night-ink); text-decoration: underline; text-underline-offset: 4px; }
 .linkbtn.small { font-size: 14px; }

@@ -37,7 +37,7 @@ Il n'y a aucune requête vers un service externe (CSP stricte, vérifiée par te
 - Contrôle automatisé (axe-core, WCAG 2.0 à 2.2 AA) sur 8 écrans en clair et en sombre : 0 violation. Ce contrôle automatisé ne remplace pas un essai avec un lecteur d'écran.
 
 ## 6. Tests réalisés (navigateur réel, sans toucher à des données réelles)
-Clés de traduction FR/EN identiques (284) · parcours complet (113 vérifications) · Face ID simulé et protections (30 + 8) · conversion des anciens carnets (14) · corrections de sécurité (17) · accessibilité (8 écrans × 2 modes).
+Clés de traduction FR/EN identiques (284) · parcours complet (113 vérifications) · Face ID simulé et protections (30 + 8) · conversion des anciens carnets (14) · corrections de sécurité (17) · accessibilité (8 écrans × 2 modes) · installation à l'interne dans un sous-dossier (paquet d'hébergement) vérifiée.
 
 ## 7. Ce qui n'a pas été fait
 - Pas d'essai de Face ID sur un vrai iPhone (appareil WebAuthn simulé seulement).
@@ -48,3 +48,12 @@ Clés de traduction FR/EN identiques (284) · parcours complet (113 vérificatio
 
 ## 8. Pour un projet pilote
 À définir avec l'organisme : population visée, consentement, soutien clinique disponible, procédure en cas de crise (l'appli n'alerte personne), qui conserve les sauvegardes, durée et critères d'évaluation. Aucune donnée ne remonte à l'organisme : tout retour passe par ce que la personne choisit de montrer.
+
+## 9. Documents et conditions
+- Confidentialité et limites : `docs/confidentialite.md` (FR/EN), aussi dans l'appli.
+- Guide d'utilisation (PDF) : `docs/guide-utilisation.pdf`.
+- Page pour les professionnels : `docs/pour-professionnels.md` (et son PDF).
+- Hébergement à l'interne : `docs/hebergement-interne.md` et `outils/empaqueter.sh`.
+- Signalement d'un problème de sécurité : `SECURITY.md`. Historique des versions : `CHANGELOG.md`.
+- Licence : tous droits réservés © DIYu. L'utilisation de l'appli publiée et son évaluation par un organisme sont permises ; le reste demande l'accord écrit de l'auteur (`LICENSE`).
+- Public visé : 18 ans et plus.

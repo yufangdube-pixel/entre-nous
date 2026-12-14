@@ -4,14 +4,14 @@ import { T } from './i18n.js';
 import * as store from './store.js';
 import { demoData } from './demo.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const MIN_CODE = 6;
 const MAX_CODE = 12;
 const AUTOLOCK_MS = 5 * 60 * 1000; // verrouillage après 5 min sans activité
 const HIDDEN_LOCK_MS = 60 * 1000; // ou après 1 min dans une autre appli
 const GREY = '#8A90A6';
 const COLORS = ['#3F5BD8', '#C4502A', '#1F7F73', '#7B45C9', '#A15C00', '#B83280', '#2B6E9B', '#5B6B2E'];
-// Type d'alter (ce qu'il est) et rôle dans le système (ce qu'il fait) : deux listes séparées.
+// Type d'alter (ce qu'il est) et rôle dans le système (ce qu'il fait) : deux listes séparées, plusieurs choix possibles.
 // On enregistre un identifiant ; le nom s'affiche en français ou en anglais selon l'interface (voir i18n.js).
 const TYPE_IDS = ['little', 'teen', 'ageslider', 'nonhuman', 'introject'];
 const ROLE_IDS = ['protector', 'traumaHolder', 'gatekeeper', 'healer', 'persecutor', 'caretaker', 'host', 'social', 'ish', 'sexual'];
@@ -65,6 +65,7 @@ const ui = {
   padH: PAD_H_TRACE,
   editEntry: null,
   editMsg: null,
+  multiOpen: {},
   msgTo: 'all',
   msgDifficult: false,
   claimFor: null,
@@ -186,8 +187,11 @@ function typeName(x) {
 function roleName(r) {
   return ROLE_IDS.includes(r) ? t('roles')[r] : r || '';
 }
+function kindsText(list, nameOf) {
+  return (list || []).map(nameOf).filter(Boolean).join(', ');
+}
 function roleAge(a) {
-  return [typeName(a.type), roleName(a.role), ageText(a)].filter(Boolean).join(' · ');
+  return [kindsText(a.types, typeName), kindsText(a.roles, roleName), ageText(a)].filter(Boolean).join(' · ');
 }
 function subOf(a) {
   return [roleAge(a), a.lang.toUpperCase(), a.simple ? t('simpleBadge') : ''].filter(Boolean).join(' · ');
@@ -197,7 +201,7 @@ function isMine(ids) {
   const list = ids || [];
   return list.length ? list.some((id) => ui.front.includes(id)) : !ui.front.length;
 }
-// Anciennes valeurs (versions 1.0 et 1.1, en texte) → identifiant de type ou de rôle.
+// Anciennes valeurs (versions 1.0 à 1.2) → listes d'identifiants de types et de rôles.
 const norm = (v) => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 let ALIASES = null;
 function aliasMap() {
@@ -231,20 +235,26 @@ function migrateRole(a) {
       a.role = '';
     }
   }
-  a.type = String(a.type || '').slice(0, 40);
-  const raw = String(a.role || '').trim();
-  if (raw && !ROLE_IDS.includes(raw)) {
-    const hit = aliasMap()[norm(raw)];
-    if (hit && hit[0] === 'role') {
-      a.role = hit[1];
-    } else if (hit && hit[0] === 'type') {
-      if (!a.type) a.type = hit[1];
-      a.role = '';
-    } else {
-      a.role = raw; // terme inconnu : gardé tel quel, jamais effacé
-    }
-  }
-  a.role = String(a.role || '').slice(0, 40);
+  // versions 1.0 à 1.2 : un seul type (a.type) et un seul rôle (a.role) ; maintenant des listes
+  const inTypes = Array.isArray(a.types) ? a.types : a.type ? [a.type] : [];
+  const inRoles = Array.isArray(a.roles) ? a.roles : a.role ? [a.role] : [];
+  const types = [];
+  const roles = [];
+  const put = (list, v) => {
+    const x = String(v || '').trim().slice(0, 40);
+    if (x && !list.includes(x)) list.push(x);
+  };
+  const sort = (v, fallback) => {
+    const hit = TYPE_IDS.includes(v) ? ['type', v] : ROLE_IDS.includes(v) ? ['role', v] : aliasMap()[norm(v)];
+    if (hit) put(hit[0] === 'type' ? types : roles, hit[1]);
+    else put(fallback, v); // terme inconnu : gardé tel quel, jamais effacé
+  };
+  inTypes.forEach((v) => sort(v, types));
+  inRoles.forEach((v) => sort(v, roles));
+  a.types = types.slice(0, 10);
+  a.roles = roles.slice(0, 12);
+  delete a.type;
+  delete a.role;
   a.age = String(a.age || '').slice(0, 12);
 }
 function nextColor() {
@@ -464,11 +474,9 @@ function alterFields(full) {
       <div class="avrow">${avatar(null, 64, look)}<label class="btn secondary filebtn grow">${icon('camera', 18)}<span>${esc(t('avPhoto'))}</span><input type="file" accept="image/*" data-file="avatar" class="sr"></label></div>
       <div class="symbols" role="group" aria-label="${esc(t('avSymbol'))}"><button class="symbtn" style="--c:${safeColor(f.color)}" data-act="formSymbol" data-s="" aria-label="${esc(t('avInitial'))}" aria-pressed="${!f.symbol && !f.photo}">${esc(initial({ name: d.fName || '?' }))}</button>${Object.keys(SYM).map((s, i) => `<button class="symbtn" style="--c:${safeColor(f.color)}" data-act="formSymbol" data-s="${s}" aria-label="${esc(t('avSymbol'))} ${i + 1}" aria-pressed="${!f.photo && f.symbol === s}">${symIcon(s, 22)}</button>`).join('')}</div>
       <span class="muted small normal">${esc(t('avPhotoSub'))}</span></div>
-    <div class="row gap top">
-      <label class="field grow"><span>${esc(t('typeLabel'))}</span>${listSelect('fType', TYPE_IDS, t('types'), d.fType || '')}</label>
-      <label class="field agef"><span>${esc(t('age'))}</span><input type="text" inputmode="numeric" maxlength="12" autocomplete="off" data-draft="fAge" value="${esc(d.fAge || '')}"></label>
-    </div>
-    <label class="field"><span>${esc(t('roleLabel'))}</span>${listSelect('fRole', ROLE_IDS, t('roles'), d.fRole || '')}</label>` : ''}
+    ${multiPick('fTypes', t('typeLabel'), TYPE_IDS, typeName, d.fTypes)}
+    ${multiPick('fRoles', t('roleLabel'), ROLE_IDS, roleName, d.fRoles)}
+    <label class="field agef"><span>${esc(t('age'))}</span><input type="text" inputmode="numeric" maxlength="12" autocomplete="off" data-draft="fAge" value="${esc(d.fAge || '')}"></label>` : ''}
     <div class="field"><span>${esc(t('color'))}</span><div class="swatches">${COLORS.map((c, i) => `<button class="swatch" style="--c:${c}" data-act="formColor" data-c="${c}" aria-label="${esc(t('color'))} ${i + 1}" aria-pressed="${f.color === c}"></button>`).join('')}</div></div>
     <div class="field"><span>${esc(t('language'))}</span><div class="chips"><button class="chip" data-act="formLang" data-l="fr" aria-pressed="${f.lang === 'fr'}">Français</button><button class="chip" data-act="formLang" data-l="en" aria-pressed="${f.lang === 'en'}">English</button></div></div>
     <label class="check"><input type="checkbox" data-form="simple" ${f.simple ? 'checked' : ''}><span>${esc(t('simpleMode'))}</span></label>
@@ -477,10 +485,18 @@ function alterFields(full) {
     <label class="field"><span>${esc(t('welcome'))}</span><textarea rows="2" maxlength="300" data-draft="fWelcome" placeholder="${esc(t('welcomePh'))}">${esc(d.fWelcome || '')}</textarea></label>` : ''}`;
 }
 
-// Menu déroulant (type ou rôle). Une ancienne valeur hors liste reste affichée telle quelle.
-function listSelect(key, ids, labels, value) {
-  const legacy = value && !ids.includes(value) ? `<option value="${esc(value)}" selected>${esc(value)}</option>` : '';
-  return `<select data-draft="${key}"><option value="">${esc(t('roleNone'))}</option>${legacy}${ids.map((id) => `<option value="${id}" ${id === value ? 'selected' : ''}>${esc(labels[id])}</option>`).join('')}</select>`;
+// Menu déroulant à cases à cocher (types ou rôles) : plusieurs choix possibles.
+// Une ancienne valeur hors liste reste affichée, cochée, et peut être décochée.
+function multiSummary(values, nameOf) {
+  return kindsText(values, nameOf) || t('roleNone');
+}
+function multiPick(key, label, ids, nameOf, values) {
+  const vals = values || [];
+  const legacy = vals.filter((v) => !ids.includes(v));
+  const box = (v) => `<label class="check"><input type="checkbox" data-multi="${key}" value="${esc(v)}" ${vals.includes(v) ? 'checked' : ''}><span>${esc(nameOf(v))}</span></label>`;
+  return `<div class="field"><span id="${key}Label">${esc(label)} <span class="muted small normal">· ${esc(t('multiHint'))}</span></span>
+    <details class="multi" data-multi-box="${key}" ${ui.multiOpen[key] ? 'open' : ''}><summary aria-labelledby="${key}Label ${key}Sum"><span id="${key}Sum" data-multi-sum="${key}">${esc(multiSummary(vals, nameOf))}</span></summary>
+      <div class="multi-list">${legacy.concat(ids).map(box).join('')}</div></details></div>`;
 }
 
 function renderFriend() {
@@ -946,7 +962,7 @@ async function finishSetup(useDemo) {
     if (!name) return;
     // L'écran verrouillé parlera la langue choisie pour ce premier espace.
     ui.baseLang = ui.form.lang === 'en' ? 'en' : 'fr';
-    data = { v: 1, settings: {}, feed: [], messages: [], alters: [{ id: uid(), name: name.slice(0, 40), color: safeColor(ui.form.color), lang: ui.baseLang, simple: !!ui.form.simple, type: '', role: '', age: '', symbol: '', photo: '', helps: '', bothers: '', welcome: '', created: Date.now() }] };
+    data = { v: 1, settings: {}, feed: [], messages: [], alters: [{ id: uid(), name: name.slice(0, 40), color: safeColor(ui.form.color), lang: ui.baseLang, simple: !!ui.form.simple, types: [], roles: [], age: '', symbol: '', photo: '', helps: '', bothers: '', welcome: '', created: Date.now() }] };
   }
   ui.setupStep = 'creating';
   render();
@@ -1174,7 +1190,8 @@ function openAlterForm(id) {
   const a = id ? alter(id) : null;
   ui.editId = a ? a.id : null;
   ui.form = { color: a ? a.color : nextColor(), lang: a ? a.lang : lang(), simple: a ? !!a.simple : false, symbol: a ? a.symbol || '' : '', photo: a ? a.photo || '' : '' };
-  Object.assign(ui.drafts, { fName: a ? a.name : '', fType: a ? a.type || '' : '', fRole: a ? a.role || '' : '', fAge: a ? a.age || '' : '', fHelps: a ? a.helps || '' : '', fBothers: a ? a.bothers || '' : '', fWelcome: a ? a.welcome || '' : '' });
+  Object.assign(ui.drafts, { fName: a ? a.name : '', fTypes: a ? (a.types || []).slice() : [], fRoles: a ? (a.roles || []).slice() : [], fAge: a ? a.age || '' : '', fHelps: a ? a.helps || '' : '', fBothers: a ? a.bothers || '' : '', fWelcome: a ? a.welcome || '' : '' });
+  ui.multiOpen = {};
   ui.sheet = 'alterForm';
   render();
 }
@@ -1183,13 +1200,12 @@ function saveAlter() {
   const name = d('fName');
   if (!name) return;
   const editing = ui.editId ? alter(ui.editId) : null;
-  const role = d('fRole');
-  const type = d('fType');
+  // des choix de la liste, ou d'anciens termes déjà enregistrés (jamais effacés sans le vouloir)
+  const keep = (list, ids, old) => (list || []).filter((v, i, all) => all.indexOf(v) === i && (ids.includes(v) || (old || []).includes(v)));
   const fields = {
     name: name.slice(0, 40),
-    // un choix de la liste, ou l'ancien terme déjà enregistré (jamais effacé sans le vouloir)
-    type: TYPE_IDS.includes(type) || (editing && type === editing.type) ? type.slice(0, 40) : '',
-    role: ROLE_IDS.includes(role) || (editing && role === editing.role) ? role.slice(0, 40) : '',
+    types: keep(ui.drafts.fTypes, TYPE_IDS, editing && editing.types),
+    roles: keep(ui.drafts.fRoles, ROLE_IDS, editing && editing.roles),
     age: d('fAge').slice(0, 12),
     symbol: SYM[ui.form.symbol] ? ui.form.symbol : '',
     photo: safePhoto(ui.form.photo),
@@ -1389,6 +1405,12 @@ document.addEventListener('click', (ev) => {
   fn(el.dataset, el);
 });
 
+// Garde ouvert/fermé un menu à cases à cocher quand l'écran est redessiné.
+document.addEventListener('toggle', (ev) => {
+  const el = ev.target;
+  if (el && el.dataset && el.dataset.multiBox) ui.multiOpen[el.dataset.multiBox] = el.open;
+}, true);
+
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el && el.dataset && el.dataset.draft) {
@@ -1400,6 +1422,14 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (!el || !el.dataset) return;
+  if (el.dataset.multi) {
+    // cases à cocher d'un menu type/rôle : on met à jour le résumé sans tout redessiner (le menu reste ouvert)
+    const k = el.dataset.multi;
+    ui.drafts[k] = Array.from(document.querySelectorAll(`input[data-multi="${k}"]`)).filter((c) => c.checked).map((c) => c.value);
+    const sum = document.querySelector(`[data-multi-sum="${k}"]`);
+    if (sum) sum.textContent = multiSummary(ui.drafts[k], k === 'fTypes' ? typeName : roleName);
+    return;
+  }
   if (el.dataset.draft) { ui.drafts[el.dataset.draft] = el.value; updateEnables(); return; } // menus déroulants
   if (el.dataset.toggle) { ui[el.dataset.toggle] = el.checked; updateEnables(); return; }
   if (el.dataset.form) { ui.form[el.dataset.form] = el.checked; return; }

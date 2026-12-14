@@ -7,10 +7,10 @@ export function demoData(now) {
     v: 1,
     settings: {},
     alters: [
-      { id: 'demo-alex', name: 'Alex', color: '#3F5BD8', lang: 'fr', simple: false, type: '', role: 'host', age: '', symbol: '', photo: '', helps: 'Savoir ce qui s’est passé pendant que je n’étais pas là.', bothers: 'Les trous de mémoire sans explication.', welcome: '', created },
-      { id: 'demo-sam', name: 'Sam', color: '#C4502A', lang: 'en', simple: false, type: 'introject', role: 'protector', age: '', symbol: 'shield', photo: '', helps: 'Being told the plan ahead of time.', bothers: 'People talking over me.', welcome: 'Merci de veiller sur nous, Sam. Tu as ta place ici.', created },
-      { id: 'demo-lou', name: 'Lou', color: '#1F7F73', lang: 'fr', simple: true, type: 'little', role: '', age: '7', symbol: 'star', photo: '', helps: 'Les dessins et mon toutou.', bothers: 'Quand ça crie.', welcome: 'Bienvenue Lou. Ici, c’est ton coin à toi.', created },
-      { id: 'demo-nora', name: 'Nora', color: '#7B45C9', lang: 'fr', simple: false, type: '', role: 'caretaker', age: '', symbol: 'music', photo: '', helps: 'La musique douce, marcher dehors.', bothers: 'Être pressée.', welcome: 'Contente de te connaître, Nora.', created }
+      { id: 'demo-alex', name: 'Alex', color: '#3F5BD8', lang: 'fr', simple: false, types: [], roles: ['host'], age: '', symbol: '', photo: '', helps: 'Savoir ce qui s’est passé pendant que je n’étais pas là.', bothers: 'Les trous de mémoire sans explication.', welcome: '', created },
+      { id: 'demo-sam', name: 'Sam', color: '#C4502A', lang: 'en', simple: false, types: ['introject'], roles: ['protector'], age: '', symbol: 'shield', photo: '', helps: 'Being told the plan ahead of time.', bothers: 'People talking over me.', welcome: 'Merci de veiller sur nous, Sam. Tu as ta place ici.', created },
+      { id: 'demo-lou', name: 'Lou', color: '#1F7F73', lang: 'fr', simple: true, types: ['little'], roles: [], age: '7', symbol: 'star', photo: '', helps: 'Les dessins et mon toutou.', bothers: 'Quand ça crie.', welcome: 'Bienvenue Lou. Ici, c’est ton coin à toi.', created },
+      { id: 'demo-nora', name: 'Nora', color: '#7B45C9', lang: 'fr', simple: false, types: [], roles: ['caretaker'], age: '', symbol: 'music', photo: '', helps: 'La musique douce, marcher dehors.', bothers: 'Être pressée.', welcome: 'Contente de te connaître, Nora.', created }
     ],
     feed: [
       { id: 'demo-f1', type: 'friend', ts: now - 25 * m, friendName: 'Marie', text: 'Merci pour le beau souper d’hier. Je pense à toi, on se reprend ça quand tu veux.', claimedBy: null },

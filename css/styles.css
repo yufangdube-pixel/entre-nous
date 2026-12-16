@@ -299,3 +299,11 @@ body.veiled #app { visibility: hidden; } /* caché dans l'aperçu du multitâche
 
 /* v1.8.3 : logo en verre doux */
 .logo { filter: drop-shadow(0 6px 8px rgba(0,0,0,.35)); }
+
+/* ---------- Page de maintenance (js/gate.js) ---------- */
+.maint .maint-titre { font-size: 28px; }
+.maint .maint-perso { color: var(--night-ink); }
+.maint .maint-boite { align-self: stretch; }
+.maint .maint-boite p { margin: 0; }
+.maint .maint-ouvrir { margin-top: 14px; }
+.maint .maint-aide { text-align: center; line-height: 1.4; }

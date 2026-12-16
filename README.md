@@ -68,6 +68,8 @@ Carnet partagé et confidentiel pour les systèmes TDI : les alters se laissent 
 
 ```
 index.html            page unique
+maintenance.json      interrupteur de la page de maintenance (voir plus bas)
+js/gate.js            porte d'entrée : affiche la maintenance ou lance l'appli
 css/styles.css        styles
 js/app.js             écrans, actions, verrouillage automatique
 js/theme.js           applique le thème (et clair/sombre) avant l'affichage
@@ -93,6 +95,20 @@ Aucune dépendance, aucune étape de compilation : on modifie les fichiers et on
 3. Poussez sur la branche `main` : GitHub Pages republie le site en une minute ou deux.
 
 Pour tester sur l'ordinateur : `python3 -m http.server 8080` dans le dossier, puis ouvrez http://localhost:8080.
+
+## Mettre l'appli en maintenance
+
+L'interrupteur est le fichier `maintenance.json`.
+
+- `"actif": true` : les gens voient « Entre nous est en maintenance ». Leur carnet ne s'ouvre pas, mais rien n'est effacé.
+- `"actif": false` : l'appli s'ouvre normalement.
+- `"ouvrir_quand_meme": true` : ajoute un bouton « Ouvrir mon carnet quand même » sur la page de maintenance.
+- `"message_fr"` / `"message_en"` : petite phrase de plus (ex. « Retour prévu lundi »). Laisser `""` pour rien.
+
+Ce fichier n'est jamais mis en cache : le changement compte dès la prochaine ouverture de l'appli, sans changer le numéro de `CACHE`.
+Hors ligne, l'appli s'ouvre normalement (le téléphone ne peut pas savoir s'il y a une maintenance).
+
+Pour voir l'appli pendant la maintenance (tests) : ajoutez `?apercu` à la fin de l'adresse. Ça vaut pour cet onglet seulement.
 
 ## Droits
 

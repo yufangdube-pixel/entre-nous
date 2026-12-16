@@ -1,12 +1,13 @@
 // Entre nous — fonctionnement hors ligne.
 // Change le numéro de CACHE à chaque mise à jour du code pour forcer le rafraîchissement.
-const CACHE = 'entre-nous-v13';
+const CACHE = 'entre-nous-v14';
 const ASSETS = [
   './',
   './index.html',
   './css/themes.css',
   './css/styles.css',
   './js/theme.js',
+  './js/gate.js',
   './js/app.js',
   './js/i18n.js',
   './js/store.js',
@@ -37,7 +38,10 @@ self.addEventListener('activate', (event) => {
 // Réponse immédiate depuis le cache, mise à jour en arrière-plan.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // L'interrupteur de maintenance n'est jamais mis en cache : on demande toujours au site.
+  if (url.pathname.endsWith('/maintenance.json')) return;
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(req, { ignoreSearch: true });

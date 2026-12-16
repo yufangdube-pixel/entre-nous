@@ -1,5 +1,8 @@
 # Journal des versions / Changelog
 
+## Non publié
+- Page de maintenance, avec un seul interrupteur (`maintenance.json`). Elle n'efface ni ne lit le carnet chiffré. FR/EN, mêmes thèmes, lignes d'aide (9-8-8, 811, 911).
+
 ## 1.8.3
 - Logo remis au goût de 2026 : la même porte entrouverte et les mêmes tons de terre, mais en plaques de verre douces (dégradés légers, liseré de lumière, ombre douce). Toujours aucune couleur de cause et aucun symbole qui étiquette. Icônes et favicon refaits.
 - Test d'utilisation en Word (`docs/test-utilisateur.docx`) : consentement, tâches, grille d'observation, questionnaire.

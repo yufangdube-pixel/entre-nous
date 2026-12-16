@@ -1,6 +1,6 @@
 {
   "actif": true,
-  "ouvrir_quand_meme": false,
+  "ouvrir_quand_meme": true,
   "message_fr": "",
   "message_en": ""
 }
